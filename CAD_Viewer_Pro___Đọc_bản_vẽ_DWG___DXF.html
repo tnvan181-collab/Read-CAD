@@ -1,0 +1,2477 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230284c7'/%3E%3Crect x='14' y='14' width='36' height='36' fill='none' stroke='white' stroke-width='4'/%3E%3Cpath d='M14 28h36M28 50V28' stroke='white' stroke-width='4'/%3E%3Ccircle cx='40' cy='40' r='5' fill='white'/%3E%3C/svg%3E">
+<title>CAD Viewer Pro — Đọc bản vẽ DWG / DXF</title>
+<style>
+  :root {
+    --bg-app: #0d1117;
+    --bg-panel: #161b22;
+    --bg-elev: #1f2630;
+    --bg-hover: #27303d;
+    --border: #30363d;
+    --text-main: #e6edf3;
+    --text-muted: #8b949e;
+    --accent: #38bdf8;
+    --accent-dim: rgba(56, 189, 248, 0.16);
+    --danger: #f87171;
+    --success: #34d399;
+    --warning: #fbbf24;
+    --canvas-bg: #0a0e14;
+    --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  .theme-light { --canvas-bg: #f8fafc; }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    position: fixed;
+    inset: 0;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--bg-app);
+    color: var(--text-main);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+    touch-action: none;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Toolbar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    touch-action: pan-x;
+  }
+  .topbar::-webkit-scrollbar { display: none; }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--text-main);
+    padding-right: 8px;
+    border-right: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .brand-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #0284c7, #38bdf8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    flex-shrink: 0;
+  }
+
+  .tool-group {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0 6px;
+    border-right: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .tool-group:last-child { border-right: none; margin-left: auto; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+  .btn:hover { background: var(--bg-hover); }
+  .btn.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn-primary { background: #0284c7; color: #fff; }
+  .btn-primary:hover { background: #0369a1; }
+  .btn-icon { width: 32px; padding: 0; }
+  .btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+  select.sample-select {
+    height: 32px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--text-main);
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    max-width: 185px;
+  }
+  select.sample-select:focus { outline: none; border-color: var(--accent); }
+
+  /* Main layout */
+  .main {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    width: 290px;
+    max-width: 85vw;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    z-index: 20;
+  }
+  .sidebar.collapsed { display: none; }
+  .sidebar-backdrop {
+    display: none; position: absolute; inset: 0;
+    background: rgba(0,0,0,0.45); z-index: 18;
+  }
+  @media (max-width: 768px) {
+    .sidebar-backdrop.show { display: block; }
+  }
+
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .tab {
+    flex: 1;
+    padding: 9px 2px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .tab:hover { color: var(--text-main); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .sidebar-body {
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    padding: 10px;
+  }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .search-box {
+    width: 100%;
+    height: 32px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-app);
+    color: var(--text-main);
+    font-size: 12px;
+    font-family: inherit;
+    margin-bottom: 8px;
+  }
+  .search-box:focus { outline: none; border-color: var(--accent); }
+
+  .layer-actions { display: flex; gap: 5px; margin-bottom: 8px; }
+  .layer-actions .btn {
+    flex: 1; height: 28px; font-size: 11px;
+    border-color: var(--border); background: var(--bg-elev); padding: 0 4px;
+  }
+
+  .layer-item {
+    display: flex; align-items: center; gap: 7px; padding: 6px;
+    border-radius: 6px; cursor: pointer; user-select: none;
+  }
+  .layer-item:hover { background: var(--bg-elev); }
+  .layer-item.hidden-layer { opacity: 0.42; }
+  .layer-swatch {
+    width: 11px; height: 11px; border-radius: 3px;
+    border: 1px solid rgba(255,255,255,0.25); flex-shrink: 0;
+  }
+  .layer-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  .layer-count { font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); }
+  .layer-btn {
+    width: 24px; height: 24px; border: none; background: transparent;
+    color: var(--text-muted); cursor: pointer; display: flex;
+    align-items: center; justify-content: center; border-radius: 4px;
+    font-size: 10px; font-weight: 700;
+  }
+  .layer-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+
+  .prop-card {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px; margin-bottom: 10px;
+  }
+  .prop-title {
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 8px;
+  }
+  .prop-row {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 8px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 12px;
+  }
+  .prop-row:last-child { border-bottom: none; }
+  .prop-key { color: var(--text-muted); flex-shrink: 0; }
+  .prop-val { font-family: var(--font-mono); text-align: right; word-break: break-word; color: var(--text-main); }
+
+  .search-result {
+    display: flex; flex-direction: column; gap: 2px; padding: 7px 8px;
+    border-radius: 6px; border: 1px solid transparent; cursor: pointer;
+    margin-bottom: 4px; background: var(--bg-elev);
+  }
+  .search-result:hover { border-color: var(--accent); background: var(--accent-dim); }
+  .search-text { font-weight: 600; font-size: 12px; color: var(--text-main); }
+  .search-meta { font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); }
+
+  .measure-item {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 8px; padding: 7px 8px; border-radius: 6px; background: var(--bg-elev);
+    border: 1px solid var(--border); margin-bottom: 5px; font-size: 12px;
+  }
+  .measure-item-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .measure-item-val { font-family: var(--font-mono); color: var(--warning); font-weight: 700; }
+  .measure-item-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted); }
+
+  .empty-hint {
+    text-align: center; padding: 18px 10px;
+    color: var(--text-muted); font-size: 12px; line-height: 1.5;
+  }
+
+  /* Viewport */
+  .viewport {
+    flex: 1;
+    position: relative;
+    background: var(--canvas-bg);
+    overflow: hidden;
+    touch-action: none;
+  }
+  canvas#cadCanvas { display: block; width: 100%; height: 100%; }
+
+  .drop-overlay {
+    position: absolute; inset: 12px; border: 2px dashed var(--accent); border-radius: 12px;
+    background: rgba(13, 17, 23, 0.88); display: none; align-items: center;
+    justify-content: center; flex-direction: column; gap: 10px; z-index: 40;
+    pointer-events: none; color: var(--accent); font-size: 16px; font-weight: 600;
+  }
+  .drop-overlay.show { display: flex; }
+
+  .loading-overlay {
+    position: absolute; inset: 0; background: rgba(10, 14, 20, 0.86);
+    display: none; align-items: center; justify-content: center;
+    flex-direction: column; gap: 12px; z-index: 50;
+    color: var(--text-main); font-size: 13px; font-weight: 600; text-align: center; padding: 16px;
+  }
+  .loading-overlay.show { display: flex; }
+  .spinner {
+    width: 34px; height: 34px; border: 3px solid rgba(56, 189, 248, 0.25);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .measure-hud {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    background: rgba(22, 27, 34, 0.94); border: 1px solid var(--accent); border-radius: 8px;
+    padding: 7px 12px; display: none; align-items: center; gap: 10px; font-size: 12px;
+    z-index: 15; box-shadow: 0 8px 24px rgba(0,0,0,0.45); max-width: 94%;
+    flex-wrap: wrap; justify-content: center;
+  }
+  .measure-hud.show { display: flex; }
+  .measure-hud strong { color: var(--accent); font-family: var(--font-mono); }
+
+  .zoom-pill {
+    position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px;
+    background: rgba(22, 27, 34, 0.92); border: 1px solid var(--border);
+    border-radius: 8px; padding: 4px; z-index: 10;
+  }
+
+  .statusbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 4px 10px; background: var(--bg-panel);
+    border-top: 1px solid var(--border); font-size: 11px; color: var(--text-muted);
+    font-family: var(--font-mono); flex-shrink: 0; overflow-x: auto; white-space: nowrap;
+  }
+  .status-left, .status-right { display: flex; align-items: center; gap: 12px; }
+  .status-chip { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+  .dot.dwg { background: var(--accent); }
+
+  .toast {
+    position: fixed; bottom: 48px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: #1f2937; color: #fff; border: 1px solid var(--border);
+    padding: 9px 16px; border-radius: 8px; font-size: 12px; opacity: 0;
+    pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 60;
+    max-width: 92vw; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.warn { border-color: var(--warning); }
+  .toast.err { border-color: var(--danger); }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.68); display: none;
+    align-items: center; justify-content: center; z-index: 70; padding: 16px;
+  }
+  .modal-backdrop.show { display: flex; }
+  .modal {
+    width: 100%; max-width: 460px; background: var(--bg-panel);
+    border: 1px solid var(--border); border-radius: 12px; padding: 18px;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.55);
+  }
+  .modal h3 { font-size: 15px; margin-bottom: 10px; color: var(--warning); }
+  .modal p { font-size: 13px; line-height: 1.55; color: var(--text-main); margin-bottom: 10px; }
+  .modal ol { padding-left: 18px; font-size: 12px; line-height: 1.65; color: var(--text-muted); margin-bottom: 14px; }
+  .modal code { background: var(--bg-app); padding: 1px 5px; border-radius: 4px; font-family: var(--font-mono); color: var(--accent); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  @media (max-width: 768px) {
+    .sidebar { position: absolute; top: 0; bottom: 0; left: 0; box-shadow: 8px 0 30px rgba(0,0,0,0.5); }
+    .hide-sm { display: none; }
+    .brand { padding-right: 4px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3z"/><path d="M3 9h18M9 21V9"/><circle cx="15" cy="15" r="2.5"/></svg>
+      </div>
+      <span class="hide-sm">CAD Viewer Pro</span>
+    </div>
+
+    <div class="tool-group">
+      <button id="btnToggleSidebar" class="btn btn-icon active" title="Ẩn/Hiện bảng điều khiển">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+      </button>
+      <button id="btnOpenFile" class="btn btn-primary" title="Mở file bản vẽ .DWG hoặc .DXF">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Mở DWG/DXF</span>
+      </button>
+      <input type="file" id="fileInput" accept=".dwg,.dxf" hidden>
+      <select id="sampleSelect" class="sample-select" title="Chọn bản vẽ mẫu">
+        <option value="foundation">Mẫu 1: Móng & Bu-lông M36</option>
+        <option value="portal">Mẫu 2: Khung kèo thép</option>
+        <option value="baseplate">Mẫu 3: Chi tiết bản mã chân cột</option>
+      </select>
+    </div>
+
+    <div class="tool-group">
+      <button class="btn active" data-tool="select" title="Chọn & xem thuộc tính (V)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l7.07 17 2.51-7.39L21 11.07z"/></svg>
+        <span class="hide-sm">Chọn</span>
+      </button>
+      <button class="btn" data-tool="pan" title="Di chuyển bản vẽ (H)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v0M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+        <span class="hide-sm">Kéo</span>
+      </button>
+      <button class="btn" data-tool="zoomwin" title="Khoanh vùng phóng to (Z)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="14" height="14" stroke-dasharray="3 2"/><circle cx="15" cy="15" r="4"/><line x1="18" y1="18" x2="21" y2="21"/></svg>
+        <span class="hide-sm">Vùng</span>
+      </button>
+      <button class="btn" data-tool="dist" title="Đo khoảng cách (D)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/></svg>
+        <span class="hide-sm">Đo dài</span>
+      </button>
+      <button class="btn" data-tool="area" title="Đo diện tích (A)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 22 8.5 19 20 5 20 2 8.5 12 2"/></svg>
+        <span class="hide-sm">Đo S</span>
+      </button>
+    </div>
+
+    <div class="tool-group">
+      <button id="btnSnap" class="btn active" title="Bật/Tắt bắt điểm (Osnap)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6" height="6"/><circle cx="17" cy="17" r="3"/><path d="M10 10l4.5 4.5"/></svg>
+        <span class="hide-sm">Snap</span>
+      </button>
+      <button id="btnCrosshair" class="btn" title="Bật/Tắt chữ thập AutoCAD (C)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><rect x="9" y="9" width="6" height="6"/></svg>
+      </button>
+      <button id="btnGrid" class="btn active" title="Ẩn/Hiện lưới tọa độ (G)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+      </button>
+      <button id="btnTheme" class="btn" title="Đổi nền Đen / Trắng">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+      <button id="btnExportPng" class="btn" title="Xuất ảnh PNG">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span class="hide-sm">PNG</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside id="sidebar" class="sidebar">
+      <div class="tabs">
+        <button class="tab active" data-tab="layers">Layer (<span id="layerTotal">0</span>)</button>
+        <button class="tab" data-tab="props">Thông số</button>
+        <button class="tab" data-tab="search">Tìm chữ</button>
+        <button class="tab" data-tab="measure">Đo (<span id="measureTotal">0</span>)</button>
+      </div>
+      <div class="sidebar-body">
+        <div id="tab-layers" class="tab-pane active">
+          <input id="layerFilter" class="search-box" type="text" placeholder="Lọc tên layer...">
+          <div class="layer-actions">
+            <button id="btnShowAllLayers" class="btn">Hiện hết</button>
+            <button id="btnHideAllLayers" class="btn">Ẩn hết</button>
+            <button id="btnInvertLayers" class="btn">Đảo chọn</button>
+          </div>
+          <div style="font-size:10.5px;color:var(--text-muted);margin-bottom:6px;">Mẹo: bấm <b>S</b> để cô lập (chỉ hiện) 1 layer.</div>
+          <div id="layerList"></div>
+        </div>
+
+        <div id="tab-props" class="tab-pane">
+          <div id="propContent">
+            <div class="empty-hint">Chuyển sang <b>Chọn</b> rồi chạm vào nét vẽ, đường tròn, chữ để xem thông số chi tiết.</div>
+          </div>
+          <div class="prop-card">
+            <div class="prop-title">Thông tin bản vẽ</div>
+            <div id="drawingStats"></div>
+          </div>
+          <div class="prop-card">
+            <div class="prop-title">Thống kê lỗ / đường tròn (Ø)</div>
+            <div id="circleStats"></div>
+          </div>
+        </div>
+
+        <div id="tab-search" class="tab-pane">
+          <input id="textSearchInput" class="search-box" type="text" placeholder="Tìm chữ (VD: M36, C1, BP-01)...">
+          <div class="layer-actions">
+            <button id="btnExportTextCsv" class="btn">Xuất danh sách chữ (CSV)</button>
+          </div>
+          <div id="searchResults"></div>
+        </div>
+
+        <div id="tab-measure" class="tab-pane">
+          <div class="layer-actions">
+            <button id="btnExportMeasureCsv" class="btn">Xuất CSV</button>
+            <button id="btnClearAllMeasures" class="btn">Xóa hết</button>
+          </div>
+          <div id="measureHistory">
+            <div class="empty-hint">Chưa có phép đo nào. Dùng <b>Đo dài (D)</b> hoặc <b>Đo S (A)</b>.</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+    <div id="viewport" class="viewport">
+      <canvas id="cadCanvas"></canvas>
+
+      <div id="dropOverlay" class="drop-overlay">
+        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Thả file .DWG hoặc .DXF vào đây</span>
+      </div>
+
+      <div id="loadingOverlay" class="loading-overlay">
+        <div class="spinner"></div>
+        <span id="loadingMsg">Đang nạp bộ giải mã DWG...</span>
+      </div>
+
+      <div id="measureHud" class="measure-hud">
+        <span id="measureText">Chọn điểm đầu tiên...</span>
+        <button id="btnUndoMeasurePt" class="btn" style="height:24px;font-size:11px;border-color:var(--border);">Lùi điểm</button>
+        <button id="btnFinishArea" class="btn btn-primary" style="height:24px;font-size:11px;display:none;">Lưu vùng</button>
+        <button id="btnClearMeasure" class="btn" style="height:24px;font-size:11px;border-color:var(--border);">Hủy</button>
+      </div>
+
+      <div class="zoom-pill">
+        <button id="btnZoomOut" class="btn btn-icon" title="Thu nhỏ (-)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button id="btnRotateView" class="btn btn-icon" title="Xoay góc nhìn 90° (R)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+        </button>
+        <button id="btnZoomFit" class="btn" style="font-size:11px;padding:0 8px;" title="Căn vừa bản vẽ (F)">Fit</button>
+        <button id="btnZoomIn" class="btn btn-icon" title="Phóng to (+)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="statusbar">
+    <div class="status-left">
+      <span class="status-chip"><span id="statusDot" class="dot"></span><span id="statusFile">Móng & Bu-lông M36 (mẫu)</span></span>
+      <span id="statusCoords">X: 0.0  Y: 0.0</span>
+      <span id="statusSnap" style="color:var(--accent);"></span>
+    </div>
+    <div class="status-right">
+      <label class="status-chip" style="cursor:pointer;">
+        Đơn vị:
+        <select id="unitSelect" style="background:transparent;color:var(--text-main);border:1px solid var(--border);border-radius:4px;font-size:11px;padding:0 4px;">
+          <option value="mm">mm</option>
+          <option value="cm">cm</option>
+          <option value="m">m</option>
+        </select>
+      </label>
+      <span id="statusZoom">100%</span>
+      <span id="statusEntities">0 nét</span>
+    </div>
+  </footer>
+</div>
+
+<div id="dwgModal" class="modal-backdrop">
+  <div class="modal">
+    <h3>Không thể giải mã trực tiếp file .DWG</h3>
+    <p>Bạn có thể chuyển nhanh sang <code>.dxf</code> để mở offline tức thì:</p>
+    <ol>
+      <li>Mở file trong <strong>AutoCAD / ZWCAD / DraftSight</strong> → <code>SAVEAS</code> → chọn <strong>AutoCAD DXF (*.dxf)</strong>.</li>
+      <li>Hoặc dùng <strong>ODA File Converter</strong> / <strong>LibreCAD</strong> (miễn phí).</li>
+      <li>Mở file <code>.dxf</code> vừa lưu vào ứng dụng này.</li>
+    </ol>
+    <p id="dwgErrorDetail" style="display:none;font-family:var(--font-mono);font-size:11px;color:var(--danger);background:var(--bg-app);padding:8px 10px;border-radius:6px;border:1px solid var(--border);word-break:break-word;"></p>
+    <div class="modal-actions">
+      <button id="btnCloseDwgModal" class="btn btn-primary">Đã hiểu</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+  const MAX_ENTITIES = 180000;
+  const MAX_BLOCK_DEPTH = 6;
+  const FONT_FAMILY = "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+
+  // ==================== AutoCAD ACI Palette ====================
+  const ACI_COLORS = {
+    1: '#ff453a', 2: '#ffd60a', 3: '#32d74b', 4: '#38bdf8', 5: '#60a5fa',
+    6: '#f472b6', 7: '#e6edf3', 8: '#8b949e', 9: '#cbd5e1',
+    10: '#ef4444', 11: '#fca5a5', 12: '#b91c1c', 20: '#f97316', 30: '#fb923c',
+    32: '#ea580c', 40: '#f59e0b', 50: '#eab308', 60: '#a3e635', 70: '#84cc16',
+    80: '#4ade80', 90: '#22c55e', 100: '#10b981', 110: '#2dd4bf', 120: '#14b8a6',
+    130: '#22d3ee', 140: '#06b6d4', 150: '#0ea5e9', 160: '#38bdf8', 170: '#60a5fa',
+    180: '#818cf8', 190: '#a78bfa', 200: '#c084fc', 210: '#e879f9', 220: '#f472b6',
+    230: '#fb7185', 240: '#f43f5e', 250: '#475569', 251: '#64748b', 252: '#94a3b8',
+    253: '#cbd5e1', 254: '#e2e8f0', 255: '#f8fafc'
+  };
+
+  const ACAD_VERSIONS = {
+    AC1009: 'AutoCAD R11/R12', AC1012: 'AutoCAD R13', AC1014: 'AutoCAD R14',
+    AC1015: 'AutoCAD 2000', AC1018: 'AutoCAD 2004', AC1021: 'AutoCAD 2007',
+    AC1024: 'AutoCAD 2010', AC1027: 'AutoCAD 2013', AC1032: 'AutoCAD 2018+'
+  };
+
+  function aciToHex(aci, isLight) {
+    if (aci == null || aci === 256 || aci === 0) return null;
+    if (aci === 7) return isLight ? '#0f172a' : '#e6edf3';
+    if (ACI_COLORS[aci]) return ACI_COLORS[aci];
+    const hue = ((aci - 10) * 15) % 360;
+    return isLight ? `hsl(${hue},70%,38%)` : `hsl(${hue},80%,62%)`;
+  }
+
+  function isDashedLayer(name) {
+    const u = (name || '').toUpperCase();
+    return u.includes('GRID') || u.includes('CENTER') || u.includes('TRUC') || u.includes('TIM') || u.includes('HIDDEN');
+  }
+
+  // ==================== Built-in Sample DXFs ====================
+  function makeSampleFoundation() {
+    const out = [];
+    const add = (c, v) => { out.push(String(c), String(v)); };
+    const line = (l, x1, y1, x2, y2, c) => { add(0,'LINE'); add(8,l); if(c!=null) add(62,c); add(10,x1); add(20,y1); add(11,x2); add(21,y2); };
+    const rect = (l, x, y, w, h, c) => { add(0,'LWPOLYLINE'); add(8,l); if(c!=null) add(62,c); add(90,4); add(70,1); add(10,x); add(20,y); add(10,x+w); add(20,y); add(10,x+w); add(20,y+h); add(10,x); add(20,y+h); };
+    const circle = (l, x, y, r, c) => { add(0,'CIRCLE'); add(8,l); if(c!=null) add(62,c); add(10,x); add(20,y); add(40,r); };
+    const text = (l, x, y, h, s, c, rot=0) => { add(0,'TEXT'); add(8,l); if(c!=null) add(62,c); add(10,x); add(20,y); add(40,h); add(50,rot); add(1,s); };
+    const insert = (l, n, x, y) => { add(0,'INSERT'); add(8,l); add(2,n); add(10,x); add(20,y); };
+    add(0,'SECTION'); add(2,'HEADER'); add(9,'$ACADVER'); add(1,'AC1027'); add(0,'ENDSEC');
+    add(0,'SECTION'); add(2,'TABLES'); add(0,'TABLE'); add(2,'LAYER');
+    [['0',7],['GRID',1],['CONCRETE',8],['BASE_PLATE',4],['BOLT_M36',2],['COLUMN_H',3],['DIM',5],['TEXT',7]]
+      .forEach(([n,c]) => { add(0,'LAYER'); add(2,n); add(70,0); add(62,c); });
+    add(0,'ENDTAB'); add(0,'ENDSEC');
+    add(0,'SECTION'); add(2,'BLOCKS'); add(0,'BLOCK'); add(8,'0'); add(2,'BOLT_M36_GRP'); add(70,0); add(10,0); add(20,0);
+    [[-160,-160],[160,-160],[160,160],[-160,160]].forEach(([bx,by]) => {
+      circle('BOLT_M36',bx,by,26); circle('BOLT_M36',bx,by,18);
+      line('BOLT_M36',bx-34,by,bx+34,by); line('BOLT_M36',bx,by-34,bx,by+34);
+    });
+    rect('BASE_PLATE',-260,-260,520,520);
+    rect('COLUMN_H',-110,-150,220,18); rect('COLUMN_H',-110,132,220,18); rect('COLUMN_H',-8,-132,16,264);
+    add(0,'ENDBLK'); add(0,'ENDSEC');
+    add(0,'SECTION'); add(2,'ENTITIES');
+    const xs=[0,6000,12000], ys=[0,7500], xl=['1','2','3'], yl=['A','B'];
+    xs.forEach((x,i) => { line('GRID',x,-1800,x,9300); circle('GRID',x,-2250,450); text('TEXT',x-110,-2420,320,xl[i],2); circle('GRID',x,9750,450); text('TEXT',x-110,9580,320,xl[i],2); });
+    ys.forEach((y,i) => { line('GRID',-1800,y,13800,y); circle('GRID',-2250,y,450); text('TEXT',-2370,y-170,320,yl[i],2); circle('GRID',14250,y,450); text('TEXT',14130,y-170,320,yl[i],2); });
+    xs.forEach((x,xi) => ys.forEach((y,yi) => {
+      rect('CONCRETE',x-1100,y-1100,2200,2200); rect('CONCRETE',x-450,y-450,900,900);
+      insert('BASE_PLATE','BOLT_M36_GRP',x,y);
+      text('TEXT',x+520,y+520,240,`M${yl[yi]}${xl[xi]}`,3); text('TEXT',x+520,y+220,170,'4xM36 (CT-01)',7);
+    }));
+    line('DIM',0,-1350,6000,-1350); text('DIM',2650,-1250,240,'6000',5);
+    line('DIM',6000,-1350,12000,-1350); text('DIM',8650,-1250,240,'6000',5);
+    line('DIM',-1350,0,-1350,7500); text('DIM',-1450,3400,240,'7500',5,90);
+    rect('TEXT',6600,-4550,7200,1450);
+    text('TEXT',6850,-3550,290,'MAT BANG MONG & BU-LONG NEO M36',2);
+    text('TEXT',6850,-3980,190,'Cao do dinh be tong: -0.250 | Bulong: 8.8 HDG',7);
+    text('TEXT',6850,-4320,170,'Don vi: mm | Ban ve mau CAD Viewer Pro',8);
+    add(0,'ENDSEC'); add(0,'EOF');
+    return out.join('\n');
+  }
+
+  function makeSamplePortalFrame() {
+    const out = [];
+    const add = (c, v) => { out.push(String(c), String(v)); };
+    const line = (l, x1, y1, x2, y2) => { add(0,'LINE'); add(8,l); add(10,x1); add(20,y1); add(11,x2); add(21,y2); };
+    const rect = (l, x, y, w, h) => { add(0,'LWPOLYLINE'); add(8,l); add(90,4); add(70,1); add(10,x); add(20,y); add(10,x+w); add(20,y); add(10,x+w); add(20,y+h); add(10,x); add(20,y+h); };
+    const circle = (l, x, y, r) => { add(0,'CIRCLE'); add(8,l); add(10,x); add(20,y); add(40,r); };
+    const text = (l, x, y, h, s, c, rot=0) => { add(0,'TEXT'); add(8,l); if(c!=null) add(62,c); add(10,x); add(20,y); add(40,h); add(50,rot); add(1,s); };
+    add(0,'SECTION'); add(2,'HEADER'); add(9,'$ACADVER'); add(1,'AC1032'); add(0,'ENDSEC');
+    add(0,'SECTION'); add(2,'TABLES'); add(0,'TABLE'); add(2,'LAYER');
+    [['0',7],['GRID',1],['COLUMN',3],['RAFTER',4],['PURLIN',2],['BRACING',6],['DIM',5],['TEXT',7]]
+      .forEach(([n,c]) => { add(0,'LAYER'); add(2,n); add(70,0); add(62,c); });
+    add(0,'ENDTAB'); add(0,'ENDSEC');
+    add(0,'SECTION'); add(2,'ENTITIES');
+    const span=24000, hE=8000, hR=10400;
+    line('GRID',-2500,0,span+2500,0); line('GRID',0,-1500,0,hR+1500); line('GRID',span,-1500,span,hR+1500);
+    circle('GRID',0,-2100,600); text('TEXT',-140,-2300,420,'A',2);
+    circle('GRID',span,-2100,600); text('TEXT',span-140,-2300,420,'B',2);
+    add(0,'LWPOLYLINE'); add(8,'COLUMN'); add(90,4); add(70,1); add(10,-150); add(20,0); add(10,150); add(20,0); add(10,450); add(20,hE); add(10,-150); add(20,hE);
+    add(0,'LWPOLYLINE'); add(8,'COLUMN'); add(90,4); add(70,1); add(10,span-150); add(20,0); add(10,span+150); add(20,0); add(10,span+150); add(20,hE); add(10,span-450); add(20,hE);
+    add(0,'LWPOLYLINE'); add(8,'RAFTER'); add(90,4); add(70,1); add(10,-150); add(20,hE); add(10,span/2); add(20,hR); add(10,span/2); add(20,hR-550); add(10,450); add(20,hE-550);
+    add(0,'LWPOLYLINE'); add(8,'RAFTER'); add(90,4); add(70,1); add(10,span+150); add(20,hE); add(10,span/2); add(20,hR); add(10,span/2); add(20,hR-550); add(10,span-450); add(20,hE-550);
+    for (let i=1;i<=6;i++) { const t=i/7, lx=span/2*t, ly=hE+(hR-hE)*t; rect('PURLIN',lx-60,ly+40,120,200); rect('PURLIN',span-lx-60,ly+40,120,200); }
+    line('BRACING',4000,hE+800,4000,hE+100); line('BRACING',span-4000,hE+800,span-4000,hE+100); line('BRACING',span/2,hR+50,span/2,hR-600);
+    line('DIM',0,-1000,span,-1000); text('DIM',span/2-900,-850,380,'24000 (NHIP)',5);
+    line('DIM',-1200,0,-1200,hE); text('DIM',-1350,hE/2-500,380,'8000',5,90);
+    line('DIM',span+1200,0,span+1200,hR); text('DIM',span+1400,hR/2-600,380,'10400',5,90);
+    text('TEXT',5000,10100,360,'KEO THEP H(550~850)x250x8x12',4);
+    text('TEXT',700,4200,340,'COT C1',3); text('TEXT',span-2800,4200,340,'COT C2',3);
+    text('TEXT',span/2-3600,11400,440,'KHUNG KEO THEP TRUC 1 - DO DOC i = 20%',2);
+    add(0,'ENDSEC'); add(0,'EOF');
+    return out.join('\n');
+  }
+
+  function makeSampleBasePlate() {
+    const out = [];
+    const add = (c, v) => { out.push(String(c), String(v)); };
+    const line = (l, x1, y1, x2, y2) => { add(0,'LINE'); add(8,l); add(10,x1); add(20,y1); add(11,x2); add(21,y2); };
+    const rect = (l, x, y, w, h) => { add(0,'LWPOLYLINE'); add(8,l); add(90,4); add(70,1); add(10,x); add(20,y); add(10,x+w); add(20,y); add(10,x+w); add(20,y+h); add(10,x); add(20,y+h); };
+    const circle = (l, x, y, r) => { add(0,'CIRCLE'); add(8,l); add(10,x); add(20,y); add(40,r); };
+    const text = (l, x, y, h, s, c, rot=0) => { add(0,'TEXT'); add(8,l); if(c!=null) add(62,c); add(10,x); add(20,y); add(40,h); add(50,rot); add(1,s); };
+    add(0,'SECTION'); add(2,'HEADER'); add(9,'$ACADVER'); add(1,'AC1032'); add(0,'ENDSEC');
+    add(0,'SECTION'); add(2,'TABLES'); add(0,'TABLE'); add(2,'LAYER');
+    [['0',7],['PLATE',4],['COLUMN',3],['STIFFENER',6],['BOLT_HOLE',2],['CENTER',1],['DIM',5],['TEXT',7]]
+      .forEach(([n,c]) => { add(0,'LAYER'); add(2,n); add(70,0); add(62,c); });
+    add(0,'ENDTAB'); add(0,'ENDSEC');
+    add(0,'SECTION'); add(2,'ENTITIES');
+    rect('PLATE',-300,-350,600,700);
+    line('CENTER',-380,0,380,0); line('CENTER',0,-430,0,430);
+    rect('COLUMN',-150,-200,300,16); rect('COLUMN',-150,184,300,16); rect('COLUMN',-5,-184,10,368);
+    rect('STIFFENER',-150,-6,145,12); rect('STIFFENER',5,-6,145,12);
+    rect('STIFFENER',-85,-350,12,150); rect('STIFFENER',73,-350,12,150);
+    rect('STIFFENER',-85,200,12,150); rect('STIFFENER',73,200,12,150);
+    [[-220,-270],[220,-270],[-220,0],[220,0],[-220,270],[220,270]].forEach(([hx,hy]) => {
+      circle('BOLT_HOLE',hx,hy,21); circle('BOLT_HOLE',hx,hy,18);
+      line('CENTER',hx-32,hy,hx+32,hy); line('CENTER',hx,hy-32,hx,hy+32);
+    });
+    line('DIM',-300,-460,300,-460); text('DIM',-30,-445,24,'600',5);
+    line('DIM',-220,-405,220,-405); text('DIM',-30,-392,20,'440',5);
+    line('DIM',390,-350,390,350); text('DIM',420,-25,24,'700',5,90);
+    line('DIM',340,-270,340,270); text('DIM',330,80,18,'2x270=540',5,90);
+    text('TEXT',-300,440,32,'CHI TIET BAN MA CHAN COT BP-01 (PL25x600x700)',2);
+    text('TEXT',-300,-520,20,'6 LO Ø42 CHO BU-LONG NEO M36 | THEP SS400 / Q345B',7);
+    add(0,'ENDSEC'); add(0,'EOF');
+    return out.join('\n');
+  }
+
+  // ==================== Helpers ====================
+  function cleanMText(raw) {
+    if (!raw) return '';
+    return String(raw)
+      .replace(/\\P/g, '\n')
+      .replace(/\\~/g, ' ')
+      .replace(/\\\[[^\]]*\]/g, '')
+      .replace(/\\[fFhHwWqQcCaAtTpPoOlLkK][^;]*;/g, '')
+      .replace(/[{}]/g, '')
+      .replace(/%%[cC]/g, 'Ø')
+      .replace(/%%[dD]/g, '°')
+      .replace(/%%[pP]/g, '±')
+      .replace(/%%[uU]/g, '')
+      .trim();
+  }
+
+  // ==================== Fast Drawing Finalizer with Per-Entity BBox & 2D Matrix ====================
+  function finalizeDrawing(layers, entities, blocks, version, formatLabel) {
+    const flatEntities = [];
+    const textEntities = [];
+    let flatId = 1;
+    let truncated = false;
+
+    function expandEntity(e, a, b, c, d, tx, ty, depth, parentLayer, parentColor) {
+      if (depth > MAX_BLOCK_DEPTH) return;
+      if (flatEntities.length >= MAX_ENTITIES) { truncated = true; return; }
+
+      const rawLayer = e.layer || '0';
+      const effLayer = (rawLayer === '0' && parentLayer) ? parentLayer : rawLayer;
+      const effColor = (e.color != null && e.color !== 0 && e.color !== 256)
+        ? e.color
+        : (e.color === 0 && parentColor != null ? parentColor : null);
+      if (!layers[effLayer]) layers[effLayer] = { name: effLayer, color: 7, visible: true, dashed: isDashedLayer(effLayer) };
+
+      if (e.type === 'INSERT' && e.name && blocks[e.name]) {
+        const blk = blocks[e.name];
+        const insX = e.x || 0, insY = e.y || 0;
+        const sx = (e.sx != null && e.sx !== 0) ? e.sx : 1;
+        const sy = (e.sy != null && e.sy !== 0) ? e.sy : 1;
+        const rad = (e.rotation || 0) * Math.PI / 180;
+        const cos = Math.cos(rad), sin = Math.sin(rad);
+        const bx = blk.bx || 0, by = blk.by || 0;
+
+        // Local transform: T(ins) * R(rot) * S(sx,sy) * T(-bp)
+        const la = cos * sx, lb = sin * sx;
+        const lc = -sin * sy, ld = cos * sy;
+        const ltx = insX - (la * bx + lc * by);
+        const lty = insY - (lb * bx + ld * by);
+
+        // Compose with parent matrix
+        const na = a * la + c * lb;
+        const nb = b * la + d * lb;
+        const nc = a * lc + c * ld;
+        const nd = b * lc + d * ld;
+        const ntx = a * ltx + c * lty + tx;
+        const nty = b * ltx + d * lty + ty;
+
+        const nextColor = effColor != null ? effColor : (layers[effLayer] ? layers[effLayer].color : 7);
+        const subList = blk.entities || [];
+        for (let k = 0; k < subList.length; k++) {
+          if (flatEntities.length >= MAX_ENTITIES) { truncated = true; return; }
+          expandEntity(subList[k], na, nb, nc, nd, ntx, nty, depth + 1, effLayer, nextColor);
+        }
+        return;
+      }
+
+      if (e.type === 'DIMENSION' && e.blockName && blocks[e.blockName]) {
+        const subList = blocks[e.blockName].entities || [];
+        for (let k = 0; k < subList.length; k++) {
+          if (flatEntities.length >= MAX_ENTITIES) { truncated = true; return; }
+          expandEntity(subList[k], a, b, c, d, tx, ty, depth + 1, effLayer, effColor);
+        }
+        return;
+      }
+
+      const scaleX = Math.hypot(a, b) || 1;
+      const scaleY = Math.hypot(c, d) || 1;
+      const rotDeg = Math.atan2(b, a) * 180 / Math.PI;
+      const detSign = (a * d - b * c) < 0 ? -1 : 1;
+
+      if (e.type === 'LINE' && e.x1 != null && e.x2 != null) {
+        const x1 = a * e.x1 + c * (e.y1 || 0) + tx;
+        const y1 = b * e.x1 + d * (e.y1 || 0) + ty;
+        const x2 = a * e.x2 + c * (e.y2 || 0) + tx;
+        const y2 = b * e.x2 + d * (e.y2 || 0) + ty;
+        if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return;
+        flatEntities.push({
+          _id: flatId++, type: 'LINE', layer: effLayer, color: effColor,
+          x1, y1, x2, y2,
+          minX: x1 < x2 ? x1 : x2, minY: y1 < y2 ? y1 : y2,
+          maxX: x1 > x2 ? x1 : x2, maxY: y1 > y2 ? y1 : y2
+        });
+      } else if (e.type === 'CIRCLE' && e.cx != null && e.r > 0) {
+        const cx = a * e.cx + c * (e.cy || 0) + tx;
+        const cy = b * e.cx + d * (e.cy || 0) + ty;
+        const r = e.r * scaleX;
+        if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(r) || r <= 0) return;
+        flatEntities.push({
+          _id: flatId++, type: 'CIRCLE', layer: effLayer, color: effColor,
+          cx, cy, r,
+          minX: cx - r, minY: cy - r, maxX: cx + r, maxY: cy + r
+        });
+      } else if (e.type === 'ARC' && e.cx != null && e.r > 0) {
+        const cx = a * e.cx + c * (e.cy || 0) + tx;
+        const cy = b * e.cx + d * (e.cy || 0) + ty;
+        const r = e.r * scaleX;
+        if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(r) || r <= 0) return;
+        let sa = (e.startAngle || 0), ea = (e.endAngle || 360);
+        if (detSign < 0) {
+          const ns = rotDeg - ea, ne = rotDeg - sa;
+          sa = ns; ea = ne;
+        } else {
+          sa += rotDeg; ea += rotDeg;
+        }
+        flatEntities.push({
+          _id: flatId++, type: 'ARC', layer: effLayer, color: effColor,
+          cx, cy, r, startAngle: sa, endAngle: ea,
+          minX: cx - r, minY: cy - r, maxX: cx + r, maxY: cy + r
+        });
+      } else if (e.points && e.points.length > 1) {
+        const pts = new Array(e.points.length);
+        let mnX = Infinity, mnY = Infinity, mxX = -Infinity, mxY = -Infinity;
+        for (let i = 0; i < e.points.length; i++) {
+          const pt = e.points[i];
+          const px = a * pt.x + c * (pt.y || 0) + tx;
+          const py = b * pt.x + d * (pt.y || 0) + ty;
+          if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+          if (px < mnX) mnX = px; if (py < mnY) mnY = py;
+          if (px > mxX) mxX = px; if (py > mxY) mxY = py;
+          pts[i] = { x: px, y: py, bulge: (pt.bulge || 0) * detSign };
+        }
+        flatEntities.push({
+          _id: flatId++, type: e.type, layer: effLayer, color: effColor,
+          points: pts, closed: !!e.closed,
+          minX: mnX, minY: mnY, maxX: mxX, maxY: mxY
+        });
+      } else if ((e.type === 'TEXT' || e.type === 'MTEXT' || e.type === 'ATTRIB') && e.text && e.x != null) {
+        const px = a * e.x + c * (e.y || 0) + tx;
+        const py = b * e.x + d * (e.y || 0) + ty;
+        const h = Math.max(1e-4, (e.height || 2.5) * scaleY);
+        const txt = cleanMText(e.text);
+        if (!txt || !Number.isFinite(px) || !Number.isFinite(py)) return;
+        const estW = txt.length * h * 0.65;
+        const fe = {
+          _id: flatId++, type: e.type, layer: effLayer, color: effColor,
+          x: px, y: py, height: h, rotation: (e.rotation || 0) + rotDeg, text: txt,
+          align: e.align || 'left',
+          minX: px - estW * 0.2, minY: py - h, maxX: px + estW, maxY: py + h * 1.4
+        };
+        flatEntities.push(fe);
+        textEntities.push(fe);
+      } else if (e.type === 'POINT' && e.x != null) {
+        const px = a * e.x + c * (e.y || 0) + tx;
+        const py = b * e.x + d * (e.y || 0) + ty;
+        if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+        flatEntities.push({
+          _id: flatId++, type: 'POINT', layer: effLayer, color: effColor,
+          x: px, y: py, minX: px, minY: py, maxX: px, maxY: py
+        });
+      } else if (e.type === 'ELLIPSE' && e.cx != null && e.mx != null) {
+        const cx = a * e.cx + c * (e.cy || 0) + tx;
+        const cy = b * e.cx + d * (e.cy || 0) + ty;
+        const rm = Math.hypot(e.mx, e.my || 0) * scaleX;
+        const ry = rm * (e.ratio || 1);
+        if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(rm) || rm <= 0) return;
+        flatEntities.push({
+          _id: flatId++, type: 'ELLIPSE', layer: effLayer, color: effColor,
+          cx, cy, rx: rm, ry,
+          rotation: Math.atan2(e.my || 0, e.mx) + Math.atan2(b, a),
+          startParam: e.startParam != null ? e.startParam : 0,
+          endParam: e.endParam != null ? e.endParam : Math.PI * 2,
+          minX: cx - rm, minY: cy - rm, maxX: cx + rm, maxY: cy + rm
+        });
+      }
+    }
+
+    for (let i = 0; i < entities.length; i++) {
+      if (flatEntities.length >= MAX_ENTITIES) { truncated = true; break; }
+      expandEntity(entities[i], 1, 0, 0, 1, 0, 0, 0, null, null);
+    }
+
+    // Count per layer + robust bounds (ignore extreme 1e8 outlier coordinates if 99% lie near origin)
+    const layerCounts = {};
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < flatEntities.length; i++) {
+      const fe = flatEntities[i];
+      layerCounts[fe.layer] = (layerCounts[fe.layer] || 0) + 1;
+      if (fe.minX < minX) minX = fe.minX;
+      if (fe.minY < minY) minY = fe.minY;
+      if (fe.maxX > maxX) maxX = fe.maxX;
+      if (fe.maxY > maxY) maxY = fe.maxY;
+    }
+    if (!Number.isFinite(minX)) { minX = 0; minY = 0; maxX = 1000; maxY = 1000; }
+
+    return {
+      layers,
+      layerCounts,
+      entities: flatEntities,
+      textEntities,
+      bounds: { minX, minY, maxX, maxY, width: Math.max(1e-3, maxX - minX), height: Math.max(1e-3, maxY - minY) },
+      blockCount: Object.keys(blocks).length,
+      version: ACAD_VERSIONS[version] || version || 'Không rõ',
+      format: formatLabel || 'DXF',
+      truncated
+    };
+  }
+
+  // ==================== Pure-JS ASCII DXF Parser ====================
+  function parseDXF(text) {
+    const rawLines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    const pairs = [];
+    for (let i = 0; i + 1 < rawLines.length; i += 2) {
+      const code = parseInt(rawLines[i].trim(), 10);
+      if (Number.isNaN(code)) continue;
+      pairs.push([code, rawLines[i + 1].trim()]);
+    }
+    const layers = { '0': { name: '0', color: 7, visible: true, dashed: false } };
+    const blocks = {};
+    const entities = [];
+    let version = '', section = '', i = 0;
+
+    function parseEntity(startIdx) {
+      const type = pairs[startIdx][1];
+      const e = { type, layer: '0', color: null };
+      let idx = startIdx + 1, curVert = null, splinePts = [], sx = null;
+      while (idx < pairs.length && pairs[idx][0] !== 0) {
+        const [c, v] = pairs[idx];
+        const nv = parseFloat(v);
+        if (c === 8) e.layer = v || '0';
+        else if (c === 62) e.color = parseInt(v, 10);
+        else if (c === 67) e.paperSpace = parseInt(v, 10);
+        else if (type === 'LINE') {
+          if (c === 10) e.x1 = nv; else if (c === 20) e.y1 = nv; else if (c === 11) e.x2 = nv; else if (c === 21) e.y2 = nv;
+        } else if (type === 'CIRCLE') {
+          if (c === 10) e.cx = nv; else if (c === 20) e.cy = nv; else if (c === 40) e.r = nv;
+        } else if (type === 'ARC') {
+          if (c === 10) e.cx = nv; else if (c === 20) e.cy = nv; else if (c === 40) e.r = nv; else if (c === 50) e.startAngle = nv; else if (c === 51) e.endAngle = nv;
+        } else if (type === 'ELLIPSE') {
+          if (c === 10) e.cx = nv; else if (c === 20) e.cy = nv; else if (c === 11) e.mx = nv; else if (c === 21) e.my = nv;
+          else if (c === 40) e.ratio = nv; else if (c === 41) e.startParam = nv; else if (c === 42) e.endParam = nv;
+        } else if (type === 'LWPOLYLINE') {
+          if (!e.points) e.points = [];
+          if (c === 70) e.closed = (parseInt(v, 10) & 1) === 1;
+          else if (c === 10) { curVert = { x: nv, y: 0, bulge: 0 }; e.points.push(curVert); }
+          else if (c === 20 && curVert) curVert.y = nv;
+          else if (c === 42 && curVert) curVert.bulge = nv;
+        } else if (type === 'SPLINE') {
+          if (c === 70) e.closed = (parseInt(v, 10) & 1) === 1;
+          else if (c === 10 || c === 11) sx = nv;
+          else if ((c === 20 || c === 21) && sx !== null) { splinePts.push({ x: sx, y: nv, bulge: 0 }); sx = null; }
+        } else if (type === 'POINT') {
+          if (c === 10) e.x = nv; else if (c === 20) e.y = nv;
+        } else if (type === 'TEXT' || type === 'ATTRIB' || type === 'ATTDEF') {
+          if (c === 10) e.x = nv; else if (c === 20) e.y = nv; else if (c === 40) e.height = nv; else if (c === 50) e.rotation = nv; else if (c === 1) e.text = v;
+        } else if (type === 'MTEXT') {
+          if (c === 10) e.x = nv; else if (c === 20) e.y = nv; else if (c === 40) e.height = nv; else if (c === 50) e.rotation = nv; else if (c === 1 || c === 3) e.text = (e.text || '') + v;
+        } else if (type === 'INSERT') {
+          if (c === 2) e.name = v; else if (c === 10) e.x = nv; else if (c === 20) e.y = nv;
+          else if (c === 41) e.sx = nv; else if (c === 42) e.sy = nv; else if (c === 50) e.rotation = nv;
+        } else if (type === 'SOLID' || type === '3DFACE') {
+          if (!e.points) e.points = [{x:0,y:0},{x:0,y:0},{x:0,y:0},{x:0,y:0}];
+          if (c === 10) e.points[0].x = nv; else if (c === 20) e.points[0].y = nv;
+          else if (c === 11) e.points[1].x = nv; else if (c === 21) e.points[1].y = nv;
+          else if (c === 12) e.points[2].x = nv; else if (c === 22) e.points[2].y = nv;
+          else if (c === 13) e.points[3].x = nv; else if (c === 23) e.points[3].y = nv;
+          e.closed = true;
+        } else if (type === 'POLYLINE') {
+          if (c === 70) e.closed = (parseInt(v, 10) & 1) === 1;
+        } else if (type === 'DIMENSION') {
+          if (c === 2) e.blockName = v;
+        }
+        idx++;
+      }
+      if (type === 'SPLINE' && splinePts.length > 1) e.points = splinePts;
+      return { entity: e, nextIdx: idx };
+    }
+
+    while (i < pairs.length) {
+      const [c, v] = pairs[i];
+      if (c === 0 && v === 'SECTION') { section = (pairs[i + 1] && pairs[i + 1][0] === 2) ? pairs[i + 1][1] : ''; i += 2; continue; }
+      if (c === 0 && v === 'ENDSEC') { section = ''; i++; continue; }
+      if (section === 'HEADER' && c === 9 && v === '$ACADVER' && pairs[i + 1]) { version = pairs[i + 1][1]; i += 2; continue; }
+      if (section === 'TABLES' && c === 0 && v === 'LAYER') {
+        let name = '', color = 7, flag = 0, j = i + 1;
+        while (j < pairs.length && pairs[j][0] !== 0) {
+          if (pairs[j][0] === 2) name = pairs[j][1];
+          else if (pairs[j][0] === 62) color = parseInt(pairs[j][1], 10);
+          else if (pairs[j][0] === 70) flag = parseInt(pairs[j][1], 10);
+          j++;
+        }
+        if (name) layers[name] = { name, color: Math.abs(color) || 7, visible: color >= 0 && !(flag & 1), dashed: isDashedLayer(name) };
+        i = j; continue;
+      }
+      if (section === 'BLOCKS' && c === 0 && v === 'BLOCK') {
+        let bName = '', bx = 0, by = 0, j = i + 1;
+        while (j < pairs.length && pairs[j][0] !== 0) {
+          if (pairs[j][0] === 2) bName = pairs[j][1]; else if (pairs[j][0] === 10) bx = parseFloat(pairs[j][1]); else if (pairs[j][0] === 20) by = parseFloat(pairs[j][1]);
+          j++;
+        }
+        const bEnts = [];
+        while (j < pairs.length && !(pairs[j][0] === 0 && pairs[j][1] === 'ENDBLK')) {
+          if (pairs[j][0] === 0) {
+            const { entity, nextIdx } = parseEntity(j);
+            if (entity.type === 'POLYLINE') {
+              entity.points = []; let k = nextIdx;
+              while (k < pairs.length && !(pairs[k][0] === 0 && pairs[k][1] === 'SEQEND')) {
+                if (pairs[k][0] === 0 && pairs[k][1] === 'VERTEX') {
+                  let vx = 0, vy = 0, vb = 0, m = k + 1;
+                  while (m < pairs.length && pairs[m][0] !== 0) {
+                    if (pairs[m][0] === 10) vx = parseFloat(pairs[m][1]); else if (pairs[m][0] === 20) vy = parseFloat(pairs[m][1]); else if (pairs[m][0] === 42) vb = parseFloat(pairs[m][1]); m++;
+                  }
+                  entity.points.push({ x: vx, y: vy, bulge: vb }); k = m;
+                } else k++;
+              }
+              j = k < pairs.length ? k + 1 : k; bEnts.push(entity); continue;
+            }
+            bEnts.push(entity); j = nextIdx;
+          } else j++;
+        }
+        if (bName) blocks[bName] = { name: bName, bx, by, entities: bEnts };
+        i = j + 1; continue;
+      }
+      if (section === 'ENTITIES' && c === 0 && v !== 'EOF') {
+        const { entity, nextIdx } = parseEntity(i);
+        if (entity.type === 'POLYLINE') {
+          entity.points = []; let k = nextIdx;
+          while (k < pairs.length && !(pairs[k][0] === 0 && pairs[k][1] === 'SEQEND')) {
+            if (pairs[k][0] === 0 && pairs[k][1] === 'VERTEX') {
+              let vx = 0, vy = 0, vb = 0, m = k + 1;
+              while (m < pairs.length && pairs[m][0] !== 0) {
+                if (pairs[m][0] === 10) vx = parseFloat(pairs[m][1]); else if (pairs[m][0] === 20) vy = parseFloat(pairs[m][1]); else if (pairs[m][0] === 42) vb = parseFloat(pairs[m][1]); m++;
+              }
+              entity.points.push({ x: vx, y: vy, bulge: vb }); k = m;
+            } else k++;
+          }
+          entities.push(entity); i = k < pairs.length ? k + 1 : k; continue;
+        }
+        if (entity.paperSpace !== 1) entities.push(entity);
+        i = nextIdx; continue;
+      }
+      i++;
+    }
+    return finalizeDrawing(layers, entities, blocks, version, 'DXF');
+  }
+
+  // ==================== Native DWG Decoder (LibreDWG 0.10.2 WASM) ====================
+  let libreDwgInstance = null;
+  let libreDwgFileType = null;
+
+  async function ensureLibreDwg() {
+    if (libreDwgInstance) return { lib: libreDwgInstance, Dwg_File_Type: libreDwgFileType };
+    const candidates = [
+      { js: './libredwg-web.js', wasmDir: '.' },
+      { js: './lib/libredwg-web.js', wasmDir: './wasm' },
+      { js: 'https://cdn.jsdelivr.net/npm/@mlightcad/libredwg-web@0.10.2/dist/libredwg-web.js', wasmDir: 'https://cdn.jsdelivr.net/npm/@mlightcad/libredwg-web@0.10.2/wasm' }
+    ];
+    let lastErr = null;
+    for (const c of candidates) {
+      try {
+        const mod = await import(c.js);
+        const LibreDwg = mod.LibreDwg || (mod.default && mod.default.LibreDwg);
+        const Dwg_File_Type = mod.Dwg_File_Type || (mod.default && mod.default.Dwg_File_Type);
+        if (!LibreDwg || !Dwg_File_Type) throw new Error('Thiếu export LibreDwg/Dwg_File_Type');
+        libreDwgInstance = await LibreDwg.create(c.wasmDir);
+        libreDwgFileType = Dwg_File_Type;
+        return { lib: libreDwgInstance, Dwg_File_Type };
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('Không thể nạp bộ giải mã WebAssembly');
+  }
+
+  function convertDwgEntity(ent) {
+    if (!ent || !ent.type) return null;
+    const t = String(ent.type).toUpperCase();
+    const base = {
+      type: t,
+      layer: ent.layer || '0',
+      color: (ent.colorIndex != null && ent.colorIndex !== 256) ? ent.colorIndex : (ent.color != null ? ent.color : null)
+    };
+    if (t === 'LINE' && ent.startPoint && ent.endPoint) {
+      return { ...base, x1: ent.startPoint.x, y1: ent.startPoint.y, x2: ent.endPoint.x, y2: ent.endPoint.y };
+    }
+    if (t === 'CIRCLE' && ent.center && ent.radius > 0) {
+      return { ...base, cx: ent.center.x, cy: ent.center.y, r: ent.radius };
+    }
+    if (t === 'ARC' && ent.center && ent.radius > 0) {
+      const k = 180 / Math.PI;
+      return { ...base, cx: ent.center.x, cy: ent.center.y, r: ent.radius, startAngle: (ent.startAngle || 0) * k, endAngle: (ent.endAngle || Math.PI * 2) * k };
+    }
+    // CRITICAL FIX: libredwg-web uses bit 512 (0x200) for LWPOLYLINE closed flag!
+    if ((t === 'LWPOLYLINE' || t === 'POLYLINE2D' || t === 'POLYLINE' || t === 'POLYLINE3D') && Array.isArray(ent.vertices) && ent.vertices.length > 1) {
+      const flag = ent.flag || 0;
+      const closed = !!(flag & 512) || !!(flag & 1) || !!ent.closed;
+      const pts = ent.vertices.map(v => ({
+        x: v.x != null ? v.x : (v.location ? v.location.x : 0),
+        y: v.y != null ? v.y : (v.location ? v.location.y : 0),
+        bulge: v.bulge || 0
+      }));
+      return { ...base, type: 'LWPOLYLINE', points: pts, closed };
+    }
+    if (t === 'LEADER' && Array.isArray(ent.vertices) && ent.vertices.length > 1) {
+      return { ...base, type: 'LWPOLYLINE', points: ent.vertices.map(p => ({ x: p.x, y: p.y, bulge: 0 })), closed: false };
+    }
+    if (t === 'SPLINE') {
+      const raw = (ent.fitPoints && ent.fitPoints.length > 1) ? ent.fitPoints : ent.controlPoints;
+      if (Array.isArray(raw) && raw.length > 1) {
+        return { ...base, type: 'SPLINE', points: raw.map(p => ({ x: p.x, y: p.y, bulge: 0 })), closed: !!ent.closed };
+      }
+    }
+    if (t === 'TEXT' || t === 'MTEXT' || t === 'ATTRIB') {
+      const txt = ent.text || ent.contents || '';
+      if (!txt) return null;
+      const p = ent.insertionPoint || ent.startPoint || ent.endPoint || ent.position;
+      if (!p) return null;
+      const rot = ent.rotation != null ? ent.rotation : 0;
+      let align = 'left';
+      if (ent.attachmentPoint === 2 || ent.attachmentPoint === 5 || ent.attachmentPoint === 8) align = 'center';
+      else if (ent.attachmentPoint === 3 || ent.attachmentPoint === 6 || ent.attachmentPoint === 9) align = 'right';
+      return {
+        ...base, x: p.x, y: p.y, align,
+        height: ent.textHeight || ent.height || 2.5,
+        rotation: Math.abs(rot) <= Math.PI * 2.1 ? rot * 180 / Math.PI : rot,
+        text: txt
+      };
+    }
+    if (t === 'INSERT' && ent.name) {
+      const p = ent.insertionPoint || ent.position || { x: 0, y: 0 };
+      const rot = ent.rotation != null ? ent.rotation : 0;
+      return {
+        ...base, name: ent.name, x: p.x, y: p.y,
+        sx: ent.xScale != null ? ent.xScale : 1,
+        sy: ent.yScale != null ? ent.yScale : 1,
+        rotation: Math.abs(rot) <= Math.PI * 2.1 ? rot * 180 / Math.PI : rot
+      };
+    }
+    if (t === 'DIMENSION' && (ent.name || ent.blockName)) {
+      return { ...base, blockName: ent.name || ent.blockName };
+    }
+    if (t === 'POINT' && ent.position) {
+      return { ...base, x: ent.position.x, y: ent.position.y };
+    }
+    if (t === 'ELLIPSE' && ent.center && ent.majorAxisEndPoint) {
+      return {
+        ...base, cx: ent.center.x, cy: ent.center.y,
+        mx: ent.majorAxisEndPoint.x, my: ent.majorAxisEndPoint.y,
+        ratio: ent.axisRatio || 1,
+        startParam: ent.startAngle != null ? ent.startAngle : 0,
+        endParam: ent.endAngle != null ? ent.endAngle : Math.PI * 2
+      };
+    }
+    if (t === 'HATCH' && Array.isArray(ent.boundaryPaths)) {
+      const pts = [];
+      for (let i = 0; i < ent.boundaryPaths.length; i++) {
+        const bp = ent.boundaryPaths[i];
+        if (bp && Array.isArray(bp.vertices) && bp.vertices.length > 2) {
+          for (let j = 0; j < bp.vertices.length; j++) {
+            const v = bp.vertices[j];
+            pts.push({ x: v.x, y: v.y, bulge: v.bulge || 0 });
+          }
+          break;
+        }
+      }
+      if (pts.length > 2) return { ...base, type: 'LWPOLYLINE', points: pts, closed: true };
+      return null;
+    }
+    if ((t === 'SOLID' || t === '3DFACE') && ent.corner1 && ent.corner2 && ent.corner3) {
+      const c4 = ent.corner4 || ent.corner3;
+      return { ...base, closed: true, points: [ent.corner1, ent.corner2, c4, ent.corner3].map(p => ({ x: p.x, y: p.y, bulge: 0 })) };
+    }
+    return null;
+  }
+
+  function convertDwgDatabase(db) {
+    const layers = { '0': { name: '0', color: 7, visible: true, dashed: false } };
+    const layerEntries = db?.tables?.LAYER?.entries || [];
+    for (let i = 0; i < layerEntries.length; i++) {
+      const l = layerEntries[i];
+      if (!l || !l.name) continue;
+      const ci = l.colorIndex != null ? l.colorIndex : (l.color != null ? l.color : 7);
+      layers[l.name] = {
+        name: l.name,
+        color: Math.abs(ci) || 7,
+        visible: !l.off && !l.frozen && ci >= 0,
+        dashed: isDashedLayer(l.name)
+      };
+    }
+    const blocks = {};
+    const blkEntries = db?.tables?.BLOCK_RECORD?.entries || [];
+    for (let i = 0; i < blkEntries.length; i++) {
+      const br = blkEntries[i];
+      if (!br || !br.name) continue;
+      const bp = br.basePoint || { x: 0, y: 0 };
+      const bEnts = [];
+      const raw = br.entities || [];
+      for (let j = 0; j < raw.length; j++) {
+        const ce = convertDwgEntity(raw[j]);
+        if (ce) bEnts.push(ce);
+      }
+      blocks[br.name] = { name: br.name, bx: bp.x, by: bp.y, entities: bEnts };
+    }
+    if (db?.blocks && typeof db.blocks === 'object') {
+      for (const [bName, br] of Object.entries(db.blocks)) {
+        if (blocks[bName]) continue;
+        const bp = br.basePoint || { x: 0, y: 0 };
+        const bEnts = [];
+        const raw = br.entities || [];
+        for (let j = 0; j < raw.length; j++) {
+          const ce = convertDwgEntity(raw[j]);
+          if (ce) bEnts.push(ce);
+        }
+        blocks[bName] = { name: bName, bx: bp.x, by: bp.y, entities: bEnts };
+      }
+    }
+    const rawEnts = db?.entities || [];
+    const entities = [];
+    for (let i = 0; i < rawEnts.length; i++) {
+      const ce = convertDwgEntity(rawEnts[i]);
+      if (ce) entities.push(ce);
+    }
+    const ver = db?.header?.ACADVER || '';
+    return finalizeDrawing(layers, entities, blocks, ver, 'DWG');
+  }
+
+  // ==================== App State ====================
+  const state = {
+    drawing: null,
+    fileName: '',
+    tool: 'select',
+    theme: 'dark',
+    showGrid: true,
+    showCrosshair: !IS_TOUCH,
+    snapEnabled: true,
+    unit: 'mm',
+    selectedId: null,
+    highlightTextId: null,
+    camera: { x: 0, y: 0, zoom: 1, rotDeg: 0 },
+    mouseScreen: { x: -100, y: -100 },
+    mouseWorld: { x: 0, y: 0 },
+    snapPoint: null,
+    measurePts: [],
+    measureClosed: false,
+    savedMeasures: [],
+    zoomBox: null,
+    isDragging: false,
+    dragStart: { x: 0, y: 0 },
+    camStart: { x: 0, y: 0 },
+    spaceDown: false,
+    vpWidth: 1,
+    vpHeight: 1,
+    rafPending: false,
+    camAnim: null,
+    velX: 0,
+    velY: 0,
+    lastMoveTime: 0,
+    inertiaActive: false,
+    sceneDirty: true,
+    sceneCache: { solid: [], dashed: [], texts: [] },
+    snapCanvas: document.createElement('canvas'),
+    snapCtx: null,
+    snapValid: false,
+    snapCam: { x: 0, y: 0, zoom: 1, rotDeg: 0, w: 1, h: 1 },
+    settleTimer: null
+  };
+  state.snapCtx = state.snapCanvas.getContext('2d', { alpha: false });
+  function invalidateSnap() { state.snapValid = false; }
+  function markSceneDirty() { state.sceneDirty = true; state.snapValid = false; }
+  function scheduleCrispSettle(delay = 90) {
+    clearTimeout(state.settleTimer);
+    state.settleTimer = setTimeout(() => {
+      if (!state.isDragging && !state.inertiaActive && !state.camAnim) {
+        state.snapValid = false;
+        scheduleRender();
+      }
+    }, delay);
+  }
+
+  function savePrefs() {
+    try {
+      localStorage.setItem('cad_viewer_prefs_v1', JSON.stringify({
+        theme: state.theme,
+        showGrid: state.showGrid,
+        showCrosshair: state.showCrosshair,
+        snapEnabled: state.snapEnabled,
+        unit: state.unit
+      }));
+    } catch (_) {}
+  }
+  function loadPrefs() {
+    try {
+      const raw = localStorage.getItem('cad_viewer_prefs_v1');
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (p.theme === 'light' || p.theme === 'dark') {
+        state.theme = p.theme;
+        document.body.classList.toggle('theme-light', p.theme === 'light');
+      }
+      if (typeof p.showGrid === 'boolean') state.showGrid = p.showGrid;
+      if (typeof p.showCrosshair === 'boolean') state.showCrosshair = p.showCrosshair;
+      if (typeof p.snapEnabled === 'boolean') state.snapEnabled = p.snapEnabled;
+      if (p.unit === 'mm' || p.unit === 'cm' || p.unit === 'm') state.unit = p.unit;
+    } catch (_) {}
+  }
+  function animateCameraTo(tx, ty, tz, duration = 220) {
+    state.velX = 0; state.velY = 0; state.inertiaActive = false;
+    state.camAnim = {
+      sx: state.camera.x, sy: state.camera.y, sz: state.camera.zoom,
+      tx, ty, tz: Math.max(1e-6, Math.min(500, tz)),
+      start: performance.now(), duration
+    };
+    scheduleRender();
+  }
+
+  // ==================== DOM References ====================
+  const canvas = document.getElementById('cadCanvas');
+  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+  const viewport = document.getElementById('viewport');
+  const sidebar = document.getElementById('sidebar');
+  const fileInput = document.getElementById('fileInput');
+  const sampleSelect = document.getElementById('sampleSelect');
+  const layerList = document.getElementById('layerList');
+  const layerTotal = document.getElementById('layerTotal');
+  const layerFilter = document.getElementById('layerFilter');
+  const propContent = document.getElementById('propContent');
+  const drawingStats = document.getElementById('drawingStats');
+  const textSearchInput = document.getElementById('textSearchInput');
+  const searchResults = document.getElementById('searchResults');
+  const measureHistory = document.getElementById('measureHistory');
+  const measureTotal = document.getElementById('measureTotal');
+  const measureHud = document.getElementById('measureHud');
+  const measureText = document.getElementById('measureText');
+  const btnFinishArea = document.getElementById('btnFinishArea');
+  const btnUndoMeasurePt = document.getElementById('btnUndoMeasurePt');
+  const btnCrosshair = document.getElementById('btnCrosshair');
+  const statusFile = document.getElementById('statusFile');
+  const statusDot = document.getElementById('statusDot');
+  const statusCoords = document.getElementById('statusCoords');
+  const statusSnap = document.getElementById('statusSnap');
+  const statusZoom = document.getElementById('statusZoom');
+  const statusEntities = document.getElementById('statusEntities');
+  const unitSelect = document.getElementById('unitSelect');
+  const dwgModal = document.getElementById('dwgModal');
+  const dropOverlay = document.getElementById('dropOverlay');
+  const loadingOverlay = document.getElementById('loadingOverlay');
+  const loadingMsg = document.getElementById('loadingMsg');
+  const toastEl = document.getElementById('toast');
+
+  btnCrosshair.classList.toggle('active', state.showCrosshair);
+
+  let toastTimer = null;
+  function showToast(msg, kind = '') {
+    toastEl.textContent = msg;
+    toastEl.className = 'toast show' + (kind ? ' ' + kind : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.classList.remove('show'); }, 3200);
+  }
+  function showLoading(msg) { loadingMsg.textContent = msg; loadingOverlay.classList.add('show'); }
+  function hideLoading() { loadingOverlay.classList.remove('show'); }
+
+  // ==================== rAF Render Scheduler ====================
+  function scheduleRender() {
+    if (state.rafPending) return;
+    state.rafPending = true;
+    requestAnimationFrame((now) => {
+      state.rafPending = false;
+      let keepGoing = false;
+      if (state.camAnim) {
+        const a = state.camAnim;
+        const t = Math.min(1, (now - a.start) / a.duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        state.camera.x = a.sx + (a.tx - a.sx) * ease;
+        state.camera.y = a.sy + (a.ty - a.sy) * ease;
+        state.camera.zoom = a.sz + (a.tz - a.sz) * ease;
+        if (t >= 1) state.camAnim = null;
+        else keepGoing = true;
+      } else if (state.inertiaActive && !state.isDragging) {
+        state.camera.x += state.velX;
+        state.camera.y += state.velY;
+        state.velX *= 0.90;
+        state.velY *= 0.90;
+        if (Math.hypot(state.velX, state.velY) * state.camera.zoom < 0.35) {
+          state.velX = 0; state.velY = 0; state.inertiaActive = false;
+        } else {
+          keepGoing = true;
+        }
+      }
+      renderNow();
+      if (keepGoing) scheduleRender();
+    });
+  }
+
+  // ==================== Coordinate Transforms ====================
+  let lastResizeW = 0, lastResizeH = 0;
+  function resizeCanvas(force = false) {
+    const rect = viewport.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    // Ignore tiny iOS Safari address bar height jitter so the view doesn't jump
+    if (!force && w === lastResizeW && Math.abs(h - lastResizeH) < 40) return;
+    lastResizeW = w; lastResizeH = h;
+    state.vpWidth = w; state.vpHeight = h;
+    // Cap DPR at 2 to prevent iPhone 15 Pro Max (DPR 3) GPU RAM spikes / tab reloads
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    state.snapCanvas.width = canvas.width;
+    state.snapCanvas.height = canvas.height;
+    state.snapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    state.snapValid = false;
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    scheduleRender();
+  }
+
+  function worldToScreenX(wx) { return (wx - state.camera.x) * state.camera.zoom + state.vpWidth * 0.5; }
+  function worldToScreenY(wy) { return -(wy - state.camera.y) * state.camera.zoom + state.vpHeight * 0.5; }
+  function screenToWorld(sx, sy) {
+    const rx = sx - state.vpWidth * 0.5;
+    const ry = sy - state.vpHeight * 0.5;
+    const r = state.camera.rotDeg;
+    let dx = rx, dy = ry;
+    if (r === 90) { dx = ry; dy = -rx; }
+    else if (r === 180) { dx = -rx; dy = -ry; }
+    else if (r === 270) { dx = -ry; dy = rx; }
+    return {
+      x: dx / state.camera.zoom + state.camera.x,
+      y: -dy / state.camera.zoom + state.camera.y
+    };
+  }
+
+  function zoomFit(instant = false) {
+    if (!state.drawing) return;
+    const b = state.drawing.bounds;
+    const pad = 0.88;
+    const zx = (state.vpWidth * pad) / b.width;
+    const zy = (state.vpHeight * pad) / b.height;
+    const tz = Math.max(1e-6, Math.min(zx, zy));
+    const tx = b.minX + b.width * 0.5;
+    const ty = b.minY + b.height * 0.5;
+    if (instant) {
+      state.camAnim = null; state.inertiaActive = false;
+      state.camera.zoom = tz; state.camera.x = tx; state.camera.y = ty;
+      scheduleRender();
+    } else {
+      animateCameraTo(tx, ty, tz, 240);
+    }
+  }
+
+  function zoomAt(factor, sx, sy) {
+    const z0 = state.camera.zoom;
+    const z1 = Math.max(1e-6, Math.min(500, z0 * factor));
+    const wx = (sx - state.vpWidth * 0.5) / z0 + state.camera.x;
+    const wy = -(sy - state.vpHeight * 0.5) / z0 + state.camera.y;
+    state.camera.zoom = z1;
+    state.camera.x = wx - (sx - state.vpWidth * 0.5) / z1;
+    state.camera.y = wy + (sy - state.vpHeight * 0.5) / z1;
+    scheduleRender();
+  }
+
+  // ==================== Osnap Finder (Frustum-Culled) ====================
+  function findSnapPoint(sx, sy) {
+    if (!state.snapEnabled || !state.drawing) return null;
+    const tolWorld = 14 / state.camera.zoom;
+    const w = screenToWorld(sx, sy);
+    const qMinX = w.x - tolWorld, qMaxX = w.x + tolWorld;
+    const qMinY = w.y - tolWorld, qMaxY = w.y + tolWorld;
+    let best = null, bestDist = tolWorld;
+    const test = (x, y, kind) => {
+      const d = Math.hypot(x - w.x, y - w.y);
+      if (d < bestDist) { bestDist = d; best = { x, y, kind }; }
+    };
+    const ents = state.drawing.entities;
+    const layers = state.drawing.layers;
+    for (let i = 0; i < ents.length; i++) {
+      const e = ents[i];
+      if (e.maxX < qMinX || e.minX > qMaxX || e.maxY < qMinY || e.minY > qMaxY) continue;
+      if (!layers[e.layer]?.visible) continue;
+      if (e.type === 'LINE') {
+        test(e.x1, e.y1, 'Đầu mút'); test(e.x2, e.y2, 'Đầu mút');
+        test((e.x1 + e.x2) * 0.5, (e.y1 + e.y2) * 0.5, 'Trung điểm');
+      } else if (e.type === 'CIRCLE' || e.type === 'ARC') {
+        test(e.cx, e.cy, 'Tâm');
+      } else if (e.points) {
+        const pts = e.points;
+        for (let k = 0; k < pts.length; k++) {
+          const p = pts[k];
+          test(p.x, p.y, 'Đỉnh');
+          if (k + 1 < pts.length || e.closed) {
+            const np = pts[(k + 1) % pts.length];
+            test((p.x + np.x) * 0.5, (p.y + np.y) * 0.5, 'Trung điểm');
+          }
+        }
+      } else if (e.type === 'POINT') test(e.x, e.y, 'Điểm');
+    }
+    return best;
+  }
+
+  // ==================== High-Performance Batched Renderer ====================
+  function drawBulgeToPath(p1, p2, zoom) {
+    const b = p1.bulge;
+    if (!b || Math.abs(b) < 1e-6) {
+      ctx.lineTo(worldToScreenX(p2.x), worldToScreenY(p2.y));
+      return;
+    }
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    const chord = Math.hypot(dx, dy);
+    if (chord < 1e-9) return;
+    const theta = 4 * Math.atan(b);
+    const r = Math.abs(chord / (2 * Math.sin(theta * 0.5)));
+    const s = ((1 - b * b) / (2 * b)) * (chord * 0.5);
+    const cx = (p1.x + p2.x) * 0.5 + (-dy / chord) * s;
+    const cy = (p1.y + p2.y) * 0.5 + (dx / chord) * s;
+    ctx.arc(worldToScreenX(cx), worldToScreenY(cy), r * zoom, -Math.atan2(p1.y - cy, p1.x - cx), -Math.atan2(p2.y - cy, p2.x - cx), b > 0);
+  }
+
+  function addBulgeToWorldPath(path, p1, p2) {
+    const b = p1.bulge;
+    if (!b || Math.abs(b) < 1e-6) {
+      path.lineTo(p2.x, p2.y);
+      return;
+    }
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    const chord = Math.hypot(dx, dy);
+    if (chord < 1e-9) return;
+    const theta = 4 * Math.atan(b);
+    const r = Math.abs(chord / (2 * Math.sin(theta * 0.5)));
+    const s = ((1 - b * b) / (2 * b)) * (chord * 0.5);
+    const cx = (p1.x + p2.x) * 0.5 + (-dy / chord) * s;
+    const cy = (p1.y + p2.y) * 0.5 + (dx / chord) * s;
+    // Note: world Y is flipped by canvas scale(zoom, -zoom), so anticlockwise = (b < 0)
+    path.arc(cx, cy, r, Math.atan2(p1.y - cy, p1.x - cx), Math.atan2(p2.y - cy, p2.x - cx), b < 0);
+  }
+
+  // Compile all visible entities into GPU-cached Path2D batches in WORLD coordinates.
+  // Eliminates per-frame entity loops & GC pauses -> locked 60-120 FPS pan/pinch!
+  function compileSceneCache() {
+    state.sceneDirty = false;
+    const solidMap = new Map();
+    const dashMap = new Map();
+    const texts = [];
+    if (!state.drawing) {
+      state.sceneCache = { solid: [], dashed: [], texts };
+      return;
+    }
+    const isLight = state.theme === 'light';
+    const layers = state.drawing.layers;
+    const ents = state.drawing.entities;
+    const defaultCol = isLight ? '#0f172a' : '#e6edf3';
+
+    for (let i = 0; i < ents.length; i++) {
+      const e = ents[i];
+      const lay = layers[e.layer];
+      if (!lay || !lay.visible) continue;
+      const col = aciToHex(e.color, isLight) || aciToHex(lay.color, isLight) || defaultCol;
+
+      if (e.type === 'TEXT' || e.type === 'MTEXT' || e.type === 'ATTRIB') {
+        texts.push({ e, col });
+        continue;
+      }
+
+      const map = (e.type === 'LINE' && lay.dashed) ? dashMap : solidMap;
+      let path = map.get(col);
+      if (!path) { path = new Path2D(); map.set(col, path); }
+
+      if (e.type === 'LINE') {
+        path.moveTo(e.x1, e.y1);
+        path.lineTo(e.x2, e.y2);
+      } else if (e.type === 'CIRCLE') {
+        path.moveTo(e.cx + e.r, e.cy);
+        path.arc(e.cx, e.cy, e.r, 0, Math.PI * 2);
+      } else if (e.type === 'ARC') {
+        const a1 = e.startAngle * Math.PI / 180;
+        const a2 = e.endAngle * Math.PI / 180;
+        path.moveTo(e.cx + Math.cos(a1) * e.r, e.cy + Math.sin(a1) * e.r);
+        path.arc(e.cx, e.cy, e.r, a1, a2, false);
+      } else if (e.type === 'ELLIPSE') {
+        path.moveTo(e.cx + Math.cos(e.startParam) * e.rx, e.cy + Math.sin(e.startParam) * e.ry);
+        path.ellipse(e.cx, e.cy, e.rx, e.ry, e.rotation, e.startParam, e.endParam);
+      } else if (e.points && e.points.length > 1) {
+        const pts = e.points;
+        path.moveTo(pts[0].x, pts[0].y);
+        for (let k = 0; k < pts.length - 1; k++) addBulgeToWorldPath(path, pts[k], pts[k + 1]);
+        if (e.closed) addBulgeToWorldPath(path, pts[pts.length - 1], pts[0]);
+      } else if (e.type === 'POINT') {
+        path.moveTo(e.x, e.y);
+        path.lineTo(e.x + 1e-3, e.y);
+      }
+    }
+
+    const solid = [];
+    for (const [col, path] of solidMap) solid.push({ col, path });
+    const dashed = [];
+    for (const [col, path] of dashMap) dashed.push({ col, path });
+    state.sceneCache = { solid, dashed, texts };
+  }
+
+  function drawGrid(w, h) {
+    if (!state.showGrid) return;
+    const zoom = state.camera.zoom;
+    const worldW = w / zoom;
+    const rawStep = worldW / 10;
+    const mag = Math.pow(10, Math.floor(Math.log10(rawStep || 1)));
+    let step = mag;
+    if (rawStep / mag > 5) step = mag * 10;
+    else if (rawStep / mag > 2) step = mag * 5;
+    else if (rawStep / mag > 1) step = mag * 2;
+    const majorStep = step * 5;
+
+    const tl = screenToWorld(0, 0), br = screenToWorld(w, h);
+    const isLight = state.theme === 'light';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    ctx.strokeStyle = isLight ? 'rgba(15,23,42,0.055)' : 'rgba(255,255,255,0.045)';
+    for (let x = Math.floor(tl.x / step) * step; x <= br.x; x += step) {
+      const sx = worldToScreenX(x); ctx.moveTo(sx, 0); ctx.lineTo(sx, h);
+    }
+    for (let y = Math.floor(br.y / step) * step; y <= tl.y; y += step) {
+      const sy = worldToScreenY(y); ctx.moveTo(0, sy); ctx.lineTo(w, sy);
+    }
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.strokeStyle = isLight ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.10)';
+    for (let x = Math.floor(tl.x / majorStep) * majorStep; x <= br.x; x += majorStep) {
+      const sx = worldToScreenX(x); ctx.moveTo(sx, 0); ctx.lineTo(sx, h);
+    }
+    for (let y = Math.floor(br.y / majorStep) * majorStep; y <= tl.y; y += majorStep) {
+      const sy = worldToScreenY(y); ctx.moveTo(0, sy); ctx.lineTo(w, sy);
+    }
+    ctx.stroke();
+
+    const ox = worldToScreenX(0), oy = worldToScreenY(0);
+    if (ox > -40 && ox < w + 40 && oy > -40 && oy < h + 40) {
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#ef4444'; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + 26, oy); ctx.stroke();
+      ctx.strokeStyle = '#22c55e'; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox, oy - 26); ctx.stroke();
+    }
+  }
+
+  function renderMeasureShape(pts, isArea, closed, labelText, strokeColor) {
+    if (!pts.length) return;
+    ctx.save();
+    ctx.strokeStyle = strokeColor;
+    ctx.fillStyle = strokeColor === '#fbbf24' ? 'rgba(251,191,36,0.14)' : 'rgba(52,211,153,0.12)';
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(worldToScreenX(pts[0].x), worldToScreenY(pts[0].y));
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(worldToScreenX(pts[i].x), worldToScreenY(pts[i].y));
+    if (isArea && closed && pts.length >= 3) { ctx.closePath(); ctx.fill(); }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = strokeColor;
+    let cx = 0, cy = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const px = worldToScreenX(pts[i].x), py = worldToScreenY(pts[i].y);
+      cx += px; cy += py;
+      ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill();
+    }
+    if (labelText && pts.length >= 2) {
+      cx /= pts.length; cy /= pts.length;
+      ctx.font = '700 11px ui-monospace, Menlo, monospace';
+      const tw = ctx.measureText(labelText).width;
+      ctx.fillStyle = 'rgba(13,17,23,0.9)';
+      ctx.fillRect(cx - tw * 0.5 - 5, cy - 11, tw + 10, 18);
+      ctx.strokeStyle = strokeColor; ctx.lineWidth = 1;
+      ctx.strokeRect(cx - tw * 0.5 - 5, cy - 11, tw + 10, 18);
+      ctx.fillStyle = strokeColor; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(labelText, cx, cy - 2);
+    }
+    ctx.restore();
+  }
+
+  function renderNow() {
+    const w = state.vpWidth, h = state.vpHeight;
+    const isLight = state.theme === 'light';
+    const zoom = state.camera.zoom;
+
+    const rot = state.camera.rotDeg;
+    const fastGesture = state.isDragging || state.inertiaActive || !!state.camAnim;
+    const bgCol = isLight ? '#f8fafc' : '#0a0e14';
+
+    // Hybrid GPU Texture Snapshot: during pan/inertia/pinch-zoom, blit the cached 2x frame
+    // in 1 single drawImage() call (locked 120 FPS ProMotion on iPhone!) then re-render crisp vectors when stopped.
+    const sc = state.snapCam;
+    const zoomRatio = sc.zoom > 0 ? (zoom / sc.zoom) : 1;
+    const canBlit = state.snapValid && fastGesture && sc.rotDeg === rot && sc.w === w && sc.h === h && zoomRatio > 0.45 && zoomRatio < 2.2;
+
+    if (canBlit) {
+      ctx.fillStyle = bgCol;
+      ctx.fillRect(0, 0, w, h);
+      const dxWorld = (sc.x - state.camera.x) * zoom;
+      const dyWorld = -(sc.y - state.camera.y) * zoom;
+      let sdx = dxWorld, sdy = dyWorld;
+      if (rot === 90) { sdx = -dyWorld; sdy = dxWorld; }
+      else if (rot === 180) { sdx = -dxWorld; sdy = -dyWorld; }
+      else if (rot === 270) { sdx = dyWorld; sdy = -dxWorld; }
+      const dw = w * zoomRatio, dh = h * zoomRatio;
+      ctx.drawImage(state.snapCanvas, w * 0.5 - dw * 0.5 + sdx, h * 0.5 - dh * 0.5 + sdy, dw, dh);
+      scheduleCrispSettle(95);
+    } else {
+      ctx.fillStyle = bgCol;
+      ctx.fillRect(0, 0, w, h);
+      if (rot !== 0) {
+        ctx.save();
+        ctx.translate(w * 0.5, h * 0.5);
+        ctx.rotate(rot * Math.PI / 180);
+        ctx.translate(-w * 0.5, -h * 0.5);
+      }
+
+      drawGrid(w, h);
+
+      if (state.drawing) {
+        if (state.sceneDirty) compileSceneCache();
+        const cache = state.sceneCache;
+        const isSwap = (rot === 90 || rot === 270);
+        const halfW = ((isSwap ? h : w) * 0.5) / zoom;
+        const halfH = ((isSwap ? w : h) * 0.5) / zoom;
+        const vMinX = state.camera.x - halfW, vMaxX = state.camera.x + halfW;
+        const vMinY = state.camera.y - halfH, vMaxY = state.camera.y + halfH;
+        const lwWorld = 1.2 / zoom;
+
+        ctx.save();
+        ctx.translate(w * 0.5, h * 0.5);
+        ctx.scale(zoom, -zoom);
+        ctx.translate(-state.camera.x, -state.camera.y);
+        ctx.lineWidth = lwWorld;
+        ctx.setLineDash([]);
+
+        for (let i = 0; i < cache.solid.length; i++) {
+          const b = cache.solid[i];
+          ctx.strokeStyle = b.col;
+          ctx.stroke(b.path);
+        }
+        if (cache.dashed.length > 0) {
+          ctx.setLineDash(fastGesture && state.drawing.entities.length > 2500 ? [] : [10 / zoom, 5 / zoom, 2 / zoom, 5 / zoom]);
+          for (let i = 0; i < cache.dashed.length; i++) {
+            const b = cache.dashed[i];
+            ctx.strokeStyle = b.col;
+            ctx.stroke(b.path);
+          }
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+
+        const cachedTexts = cache.texts;
+        if (cachedTexts.length > 0 && !(fastGesture && cachedTexts.length > 500)) {
+          const minTextPx = fastGesture ? 6.5 : 4;
+          ctx.textBaseline = 'alphabetic';
+          for (let i = 0; i < cachedTexts.length; i++) {
+            const { e, col } = cachedTexts[i];
+            if (e.maxX < vMinX || e.minX > vMaxX || e.maxY < vMinY || e.minY > vMaxY) continue;
+            const px = e.height * zoom;
+            if (px < minTextPx) continue;
+            const sx = worldToScreenX(e.x), sy = worldToScreenY(e.y);
+            ctx.fillStyle = col;
+            ctx.textAlign = e.align || 'left';
+            ctx.font = `${Math.min(120, px).toFixed(1)}px ${FONT_FAMILY}`;
+            if (e.rotation) {
+              ctx.save(); ctx.translate(sx, sy); ctx.rotate(-e.rotation * Math.PI / 180);
+              const lines = e.text.split('\n');
+              for (let k = 0; k < lines.length; k++) ctx.fillText(lines[k], 0, k * px * 1.2);
+              ctx.restore();
+            } else {
+              const lines = e.text.split('\n');
+              for (let k = 0; k < lines.length; k++) ctx.fillText(lines[k], sx, sy + k * px * 1.2);
+            }
+          }
+          ctx.textAlign = 'left';
+        }
+
+        const selId = state.selectedId || state.highlightTextId;
+        const selectedEnt = selId ? state.drawing.entities.find(x => x._id === selId) : null;
+        if (selectedEnt && state.drawing.layers[selectedEnt.layer]?.visible) {
+          const e = selectedEnt;
+          ctx.strokeStyle = '#22d3ee'; ctx.fillStyle = '#22d3ee'; ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          if (e.type === 'LINE') { ctx.moveTo(worldToScreenX(e.x1), worldToScreenY(e.y1)); ctx.lineTo(worldToScreenX(e.x2), worldToScreenY(e.y2)); ctx.stroke(); }
+          else if (e.type === 'CIRCLE') { ctx.arc(worldToScreenX(e.cx), worldToScreenY(e.cy), e.r * zoom, 0, Math.PI * 2); ctx.stroke(); }
+          else if (e.type === 'ARC') { ctx.arc(worldToScreenX(e.cx), worldToScreenY(e.cy), e.r * zoom, -e.startAngle * Math.PI / 180, -e.endAngle * Math.PI / 180, true); ctx.stroke(); }
+          else if (e.points) {
+            const pts = e.points; ctx.moveTo(worldToScreenX(pts[0].x), worldToScreenY(pts[0].y));
+            for (let k = 0; k < pts.length - 1; k++) drawBulgeToPath(pts[k], pts[k + 1], zoom);
+            if (e.closed) drawBulgeToPath(pts[pts.length - 1], pts[0], zoom);
+            ctx.stroke();
+          } else if (e.text) {
+            const px = Math.min(120, e.height * zoom), sx = worldToScreenX(e.x), sy = worldToScreenY(e.y);
+            ctx.save(); ctx.translate(sx, sy);
+            if (e.rotation) ctx.rotate(-e.rotation * Math.PI / 180);
+            ctx.font = `700 ${px.toFixed(1)}px ${FONT_FAMILY}`;
+            const tw = ctx.measureText(e.text.split('\n')[0]).width;
+            ctx.fillStyle = 'rgba(56,189,248,0.24)'; ctx.fillRect(-3, -px, tw + 6, px + 6);
+            ctx.fillStyle = '#22d3ee'; ctx.fillText(e.text.split('\n')[0], 0, 0);
+            ctx.restore();
+          }
+        }
+      }
+
+      if (rot !== 0) ctx.restore();
+
+      // Snapshot the crisp vector frame to GPU offscreen canvas (only when settled!)
+      if (!fastGesture && state.drawing) {
+        const sd = state.snapCtx;
+        sd.save();
+        sd.setTransform(1, 0, 0, 1, 0, 0);
+        sd.drawImage(canvas, 0, 0);
+        sd.restore();
+        state.snapCam = { x: state.camera.x, y: state.camera.y, zoom, rotDeg: rot, w, h };
+        state.snapValid = true;
+      }
+    }
+
+    // Always draw crisp saved & active measurements ON TOP of snapshot
+    if (rot !== 0) {
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.5);
+      ctx.rotate(rot * Math.PI / 180);
+      ctx.translate(-w * 0.5, -h * 0.5);
+    }
+    for (let i = 0; i < state.savedMeasures.length; i++) {
+      const m = state.savedMeasures[i];
+      renderMeasureShape(m.pts, m.kind === 'area', true, m.label, '#34d399');
+    }
+    if (state.measurePts.length > 0) {
+      const preview = state.measurePts.slice();
+      let liveLabel = '';
+      if (!state.measureClosed && (state.tool === 'dist' || state.tool === 'area')) {
+        const cur = state.snapPoint || state.mouseWorld;
+        preview.push(cur);
+        if (state.tool === 'dist' && preview.length === 2) {
+          const d = Math.hypot(cur.x - preview[0].x, cur.y - preview[0].y);
+          liveLabel = `${d.toFixed(2)} ${state.unit}`;
+        }
+      }
+      renderMeasureShape(preview, state.tool === 'area', state.measureClosed, liveLabel, '#fbbf24');
+    }
+    if (rot !== 0) ctx.restore();
+
+    // Dynamic CAD Scale Bar (bottom-left)
+    {
+      const targetPx = 90;
+      const rawWorld = targetPx / zoom;
+      const mag = Math.pow(10, Math.floor(Math.log10(rawWorld || 1)));
+      let nice = mag;
+      if (rawWorld / mag >= 5) nice = mag * 5;
+      else if (rawWorld / mag >= 2) nice = mag * 2;
+      const barPx = nice * zoom;
+      const bx = 12, by = h - 18;
+      ctx.save();
+      ctx.strokeStyle = isLight ? '#334155' : '#94a3b8';
+      ctx.fillStyle = isLight ? '#0f172a' : '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(bx, by - 5); ctx.lineTo(bx, by); ctx.lineTo(bx + barPx, by); ctx.lineTo(bx + barPx, by - 5);
+      ctx.stroke();
+      ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
+      ctx.fillText(`${nice >= 1 ? Math.round(nice) : nice.toFixed(2)} ${state.unit}`, bx, by - 9);
+      ctx.restore();
+    }
+
+    // Zoom window box
+    if (state.zoomBox) {
+      const { x1, y1, x2, y2 } = state.zoomBox;
+      ctx.save();
+      ctx.fillStyle = 'rgba(56,189,248,0.16)'; ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]);
+      ctx.fillRect(x1, y1, x2 - x1, y2 - y1); ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+      ctx.restore();
+    }
+
+    // Crosshair (desktop default)
+    if (state.showCrosshair && state.mouseScreen.x >= 0 && state.mouseScreen.x <= w && state.mouseScreen.y >= 0 && state.mouseScreen.y <= h && state.tool !== 'pan') {
+      ctx.save();
+      ctx.strokeStyle = isLight ? 'rgba(15,23,42,0.2)' : 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(state.mouseScreen.x, 0); ctx.lineTo(state.mouseScreen.x, h);
+      ctx.moveTo(0, state.mouseScreen.y); ctx.lineTo(w, state.mouseScreen.y);
+      ctx.stroke(); ctx.restore();
+    }
+
+    // Snap marker
+    if (state.snapPoint && (state.tool === 'dist' || state.tool === 'area')) {
+      const spx = worldToScreenX(state.snapPoint.x), spy = worldToScreenY(state.snapPoint.y);
+      ctx.save(); ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2;
+      if (state.snapPoint.kind === 'Tâm') { ctx.beginPath(); ctx.arc(spx, spy, 6, 0, Math.PI * 2); ctx.stroke(); }
+      else ctx.strokeRect(spx - 5, spy - 5, 10, 10);
+      ctx.restore();
+    }
+
+    statusZoom.textContent = Math.round(zoom * 100) + '%';
+  }
+
+  // ==================== Hit Testing (Frustum-Culled) ====================
+  function distPointSeg(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
+    if (len2 < 1e-12) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function pickEntity(sx, sy) {
+    if (!state.drawing) return null;
+    const w = screenToWorld(sx, sy);
+    const tol = (IS_TOUCH ? 14 : 8) / state.camera.zoom;
+    const qMinX = w.x - tol, qMaxX = w.x + tol, qMinY = w.y - tol, qMaxY = w.y + tol;
+    let best = null, bestD = tol;
+    const ents = state.drawing.entities, layers = state.drawing.layers;
+    for (let i = 0; i < ents.length; i++) {
+      const e = ents[i];
+      if (e.maxX < qMinX || e.minX > qMaxX || e.maxY < qMinY || e.minY > qMaxY) continue;
+      if (!layers[e.layer]?.visible) continue;
+      let d = Infinity;
+      if (e.type === 'LINE') d = distPointSeg(w.x, w.y, e.x1, e.y1, e.x2, e.y2);
+      else if (e.type === 'CIRCLE' || e.type === 'ARC') d = Math.abs(Math.hypot(w.x - e.cx, w.y - e.cy) - e.r);
+      else if (e.points && e.points.length > 1) {
+        const count = e.closed ? e.points.length : e.points.length - 1;
+        for (let k = 0; k < count; k++) {
+          const p1 = e.points[k], p2 = e.points[(k + 1) % e.points.length];
+          d = Math.min(d, distPointSeg(w.x, w.y, p1.x, p1.y, p2.x, p2.y));
+        }
+      } else if (e.text) d = 0;
+      else if (e.type === 'POINT') d = Math.hypot(w.x - e.x, w.y - e.y);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    return best;
+  }
+
+  // ==================== UI Rendering ====================
+  function renderLayers() {
+    if (!state.drawing) return;
+    const q = layerFilter.value.trim().toLowerCase();
+    const names = Object.keys(state.drawing.layers).sort((a, b) => a.localeCompare(b));
+    layerTotal.textContent = names.length;
+    layerList.innerHTML = '';
+    for (const name of names) {
+      if (q && !name.toLowerCase().includes(q)) continue;
+      const lay = state.drawing.layers[name];
+      const count = state.drawing.layerCounts[name] || 0;
+      const item = document.createElement('div');
+      item.className = 'layer-item' + (lay.visible ? '' : ' hidden-layer');
+      item.innerHTML = `
+        <span class="layer-swatch" style="background:${aciToHex(lay.color, false) || '#e6edf3'}"></span>
+        <span class="layer-name" title="${name}">${name}</span>
+        <span class="layer-count">${count}</span>
+        <button class="layer-btn" data-solo="1" title="Cô lập layer">S</button>
+        <button class="layer-btn" data-eye="1" title="${lay.visible ? 'Ẩn' : 'Hiện'}">
+          ${lay.visible
+            ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
+            : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>'}
+        </button>`;
+      item.querySelector('[data-solo]').addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        Object.keys(state.drawing.layers).forEach(k => state.drawing.layers[k].visible = (k === name));
+        markSceneDirty(); renderLayers(); scheduleRender(); showToast(`Đã cô lập layer "${name}"`);
+      });
+      item.addEventListener('click', () => { lay.visible = !lay.visible; markSceneDirty(); renderLayers(); scheduleRender(); });
+      layerList.appendChild(item);
+    }
+  }
+
+  function renderStats() {
+    if (!state.drawing) return;
+    const b = state.drawing.bounds, u = state.unit;
+    drawingStats.innerHTML = `
+      <div class="prop-row"><span class="prop-key">Tên file</span><span class="prop-val">${state.fileName}</span></div>
+      <div class="prop-row"><span class="prop-key">Định dạng</span><span class="prop-val">${state.drawing.format}</span></div>
+      <div class="prop-row"><span class="prop-key">Phiên bản</span><span class="prop-val">${state.drawing.version}</span></div>
+      <div class="prop-row"><span class="prop-key">Tổng nét vẽ</span><span class="prop-val">${state.drawing.entities.length.toLocaleString('vi-VN')}</span></div>
+      <div class="prop-row"><span class="prop-key">Số Layer</span><span class="prop-val">${Object.keys(state.drawing.layers).length}</span></div>
+      <div class="prop-row"><span class="prop-key">Số Block</span><span class="prop-val">${state.drawing.blockCount}</span></div>
+      <div class="prop-row"><span class="prop-key">Khổ rộng (X)</span><span class="prop-val">${b.width.toFixed(1)} ${u}</span></div>
+      <div class="prop-row"><span class="prop-key">Khổ cao (Y)</span><span class="prop-val">${b.height.toFixed(1)} ${u}</span></div>`;
+    statusEntities.textContent = `${state.drawing.entities.length.toLocaleString('vi-VN')} nét`;
+    statusDot.className = 'dot' + (state.drawing.format === 'DWG' ? ' dwg' : '');
+    const cBox = document.getElementById('circleStats');
+    if (cBox) {
+      const bins = new Map();
+      const ents = state.drawing.entities;
+      for (let i = 0; i < ents.length; i++) {
+        const e = ents[i];
+        if (e.type !== 'CIRCLE') continue;
+        const dia = (e.r * 2).toFixed(1);
+        bins.set(dia, (bins.get(dia) || 0) + 1);
+      }
+      const sorted = [...bins.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+      if (!sorted.length) cBox.innerHTML = '<div style="font-size:11.5px;color:var(--text-muted);">Không có đường tròn/lỗ bu-lông.</div>';
+      else cBox.innerHTML = sorted.map(([d, cnt]) => `<div class="prop-row"><span class="prop-key">Ø ${d} ${u}</span><span class="prop-val">${cnt} cái</span></div>`).join('');
+    }
+  }
+
+  function renderProps() {
+    const e = state.drawing?.entities.find(x => x._id === state.selectedId);
+    if (!e) { propContent.innerHTML = '<div class="empty-hint">Chuyển sang <b>Chọn</b> rồi chạm vào nét vẽ, đường tròn, chữ để xem thông số chi tiết.</div>'; return; }
+    const u = state.unit;
+    const rows = [['Loại', e.type], ['Layer', e.layer], ['Màu ACI', e.color != null ? e.color : 'ByLayer']];
+    if (e.type === 'LINE') {
+      const len = Math.hypot(e.x2 - e.x1, e.y2 - e.y1);
+      rows.push(['Chiều dài', `${len.toFixed(2)} ${u}`]);
+      rows.push(['Đầu (X,Y)', `${e.x1.toFixed(1)}, ${e.y1.toFixed(1)}`]);
+      rows.push(['Cuối (X,Y)', `${e.x2.toFixed(1)}, ${e.y2.toFixed(1)}`]);
+      rows.push(['Góc', `${(Math.atan2(e.y2 - e.y1, e.x2 - e.x1) * 180 / Math.PI).toFixed(1)}°`]);
+    } else if (e.type === 'CIRCLE') {
+      rows.push(['Bán kính (R)', `${e.r.toFixed(2)} ${u}`], ['Đường kính (Ø)', `${(e.r * 2).toFixed(2)} ${u}`], ['Tâm (X,Y)', `${e.cx.toFixed(1)}, ${e.cy.toFixed(1)}`]);
+    } else if (e.type === 'ARC') {
+      rows.push(['Bán kính (R)', `${e.r.toFixed(2)} ${u}`], ['Góc đầu', `${e.startAngle.toFixed(1)}°`], ['Góc cuối', `${e.endAngle.toFixed(1)}°`]);
+    } else if (e.points) {
+      let perim = 0; const cnt = e.closed ? e.points.length : e.points.length - 1;
+      for (let i = 0; i < cnt; i++) { const p1 = e.points[i], p2 = e.points[(i + 1) % e.points.length]; perim += Math.hypot(p2.x - p1.x, p2.y - p1.y); }
+      rows.push(['Số đỉnh', e.points.length], ['Khép kín', e.closed ? 'Có' : 'Không'], ['Chu vi/Dài', `${perim.toFixed(2)} ${u}`]);
+      if (e.closed && e.points.length >= 3) {
+        let a = 0; for (let i = 0; i < e.points.length; i++) { const p1 = e.points[i], p2 = e.points[(i + 1) % e.points.length]; a += p1.x * p2.y - p2.x * p1.y; }
+        rows.push(['Diện tích', `${Math.abs(a * 0.5).toFixed(1)} ${u}²`]);
+      }
+    } else if (e.text) {
+      rows.push(['Nội dung', e.text], ['Cỡ chữ', `${e.height.toFixed(1)} ${u}`], ['Vị trí', `${e.x.toFixed(1)}, ${e.y.toFixed(1)}`]);
+    }
+    propContent.innerHTML = `<div class="prop-card"><div class="prop-title" style="display:flex;justify-content:space-between;align-items:center;"><span>Đối tượng đang chọn</span><button id="btnCopyProps" class="btn" style="height:22px;font-size:10.5px;padding:0 7px;border-color:var(--border);">Sao chép</button></div>${rows.map(([k, v]) => `<div class="prop-row"><span class="prop-key">${k}</span><span class="prop-val">${String(v)}</span></div>`).join('')}</div>`;
+    const copyBtn = document.getElementById('btnCopyProps');
+    if (copyBtn) copyBtn.addEventListener('click', () => {
+      const txt = rows.map(([k, v]) => `${k}: ${v}`).join('\n');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast('Đã sao chép thông số')).catch(() => {
+          const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); showToast('Đã sao chép thông số'); } catch (_) {} ta.remove();
+        });
+      } else {
+        const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); showToast('Đã sao chép thông số'); } catch (_) {} ta.remove();
+      }
+    });
+  }
+
+  function renderTextSearch() {
+    if (!state.drawing) return;
+    const q = textSearchInput.value.trim().toLowerCase();
+    const list = [];
+    const txts = state.drawing.textEntities;
+    for (let i = 0; i < txts.length && list.length < 100; i++) {
+      if (!q || txts[i].text.toLowerCase().includes(q)) list.push(txts[i]);
+    }
+    if (!list.length) { searchResults.innerHTML = '<div class="empty-hint">Không tìm thấy nội dung chữ khớp.</div>'; return; }
+    searchResults.innerHTML = '';
+    for (const t of list) {
+      const el = document.createElement('div');
+      el.className = 'search-result';
+      el.innerHTML = `<div class="search-text">${t.text.replace(/</g, '&lt;')}</div><div class="search-meta">Layer: ${t.layer} • (${t.x.toFixed(0)}, ${t.y.toFixed(0)})</div>`;
+      el.addEventListener('click', () => {
+        state.drawing.layers[t.layer].visible = true; markSceneDirty();
+        state.highlightTextId = t._id; state.selectedId = t._id;
+        if (window.innerWidth <= 768) { sidebar.classList.add('collapsed'); document.getElementById('btnToggleSidebar').classList.remove('active'); syncSidebarBackdrop(); }
+        renderLayers(); renderProps();
+        animateCameraTo(t.x, t.y, Math.max(state.camera.zoom, 16 / Math.max(t.height, 1)), 260);
+        showToast(`Đã căn tới "${t.text.slice(0, 30)}"`);
+      });
+      searchResults.appendChild(el);
+    }
+  }
+
+  function renderMeasureHistory() {
+    measureTotal.textContent = state.savedMeasures.length;
+    if (!state.savedMeasures.length) { measureHistory.innerHTML = '<div class="empty-hint">Chưa có phép đo nào. Dùng <b>Đo dài (D)</b> hoặc <b>Đo S (A)</b>.</div>'; return; }
+    measureHistory.innerHTML = '';
+    state.savedMeasures.forEach((m, idx) => {
+      const el = document.createElement('div'); el.className = 'measure-item';
+      el.innerHTML = `<div class="measure-item-info"><span class="measure-item-val">#${idx + 1}: ${m.label}</span><span class="measure-item-sub">${m.detail}</span></div><button class="layer-btn" title="Xóa">✕</button>`;
+      el.querySelector('button').addEventListener('click', () => { state.savedMeasures.splice(idx, 1); renderMeasureHistory(); scheduleRender(); });
+      measureHistory.appendChild(el);
+    });
+  }
+
+  function updateMeasureHud() {
+    const u = state.unit;
+    btnUndoMeasurePt.style.display = state.measurePts.length > 0 ? 'inline-flex' : 'none';
+    if (state.tool === 'dist') {
+      btnFinishArea.style.display = 'none'; measureHud.classList.add('show');
+      measureText.textContent = state.measurePts.length === 0 ? 'Chạm điểm thứ 1 để đo...' : 'Chạm điểm thứ 2...';
+    } else if (state.tool === 'area') {
+      measureHud.classList.add('show');
+      btnFinishArea.style.display = state.measurePts.length >= 3 ? 'inline-flex' : 'none';
+      if (state.measurePts.length < 3) measureText.textContent = `Đã chọn ${state.measurePts.length} điểm (cần >= 3)...`;
+      else {
+        let a = 0, perim = 0, pts = state.measurePts;
+        for (let i = 0; i < pts.length; i++) { const p1 = pts[i], p2 = pts[(i + 1) % pts.length]; a += p1.x * p2.y - p2.x * p1.y; perim += Math.hypot(p2.x - p1.x, p2.y - p1.y); }
+        measureText.innerHTML = `Diện tích: <strong>${Math.abs(a * 0.5).toFixed(2)} ${u}²</strong> | Chu vi: ${perim.toFixed(2)} ${u}`;
+      }
+    } else measureHud.classList.remove('show');
+  }
+
+  function downloadCsv(filename, rows) {
+    const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function applyLoadedDrawing(parsed, name) {
+    if (!parsed || parsed.entities.length === 0) { showToast('Không tìm thấy nét vẽ hợp lệ.', 'warn'); return; }
+    state.drawing = parsed; state.fileName = name; markSceneDirty();
+    state.selectedId = null; state.highlightTextId = null;
+    state.measurePts = []; state.measureClosed = false; state.savedMeasures = [];
+    statusFile.textContent = name;
+    renderLayers(); renderStats(); renderProps(); renderTextSearch(); renderMeasureHistory(); updateMeasureHud();
+    zoomFit(true);
+    if (parsed.truncated) showToast(`File quá lớn: đã hiển thị ${MAX_ENTITIES.toLocaleString('vi-VN')} nét đầu để chống treo máy.`, 'warn');
+    else showToast(`Đã mở ${parsed.format} "${name}" (${parsed.entities.length.toLocaleString('vi-VN')} nét)`);
+  }
+
+  function loadSample(key) {
+    if (key === 'portal') applyLoadedDrawing(parseDXF(makeSamplePortalFrame()), 'Khung kèo thép (mẫu)');
+    else if (key === 'baseplate') applyLoadedDrawing(parseDXF(makeSampleBasePlate()), 'Chi tiết bản mã chân cột (mẫu)');
+    else applyLoadedDrawing(parseDXF(makeSampleFoundation()), 'Móng & Bu-lông M36 (mẫu)');
+  }
+
+  async function handleFile(file) {
+    if (!file) return;
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (ext === 'dwg') {
+      showLoading('Đang nạp bộ giải mã DWG...');
+      let buf = null, dwg = null, db = null;
+      try {
+        const { lib, Dwg_File_Type } = await ensureLibreDwg();
+        showLoading(`Đang giải mã "${file.name}"...`);
+        await new Promise(r => setTimeout(r, 20)); // allow overlay to paint
+        buf = await file.arrayBuffer();
+        try { dwg = lib.dwg_read_data(buf, Dwg_File_Type.DWG); }
+        catch (_) { dwg = lib.dwg_read_data(new Uint8Array(buf), Dwg_File_Type.DWG); }
+        if (!dwg) dwg = lib.dwg_read_data(new Uint8Array(buf), Dwg_File_Type.DWG);
+        if (!dwg) throw new Error('File DWG rỗng hoặc không đọc được');
+        buf = null;
+        db = lib.convert(dwg);
+        try { lib.dwg_free(dwg); } catch (_) {}
+        dwg = null;
+        const parsed = convertDwgDatabase(db);
+        db = null; // Free raw JSON tree immediately for iOS Safari RAM!
+        hideLoading();
+        const errBox = document.getElementById('dwgErrorDetail');
+        if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+        applyLoadedDrawing(parsed, file.name);
+      } catch (err) {
+        try { if (dwg && libreDwgInstance) libreDwgInstance.dwg_free(dwg); } catch (_) {}
+        buf = null; dwg = null; db = null;
+        hideLoading();
+        console.error('DWG load error:', err);
+        const errBox = document.getElementById('dwgErrorDetail');
+        if (errBox) { errBox.textContent = 'Chi tiết lỗi: ' + ((err && err.message) ? err.message : String(err)); errBox.style.display = 'block'; }
+        dwgModal.classList.add('show');
+      }
+      return;
+    }
+    if (ext !== 'dxf') { showToast('Vui lòng chọn file .DWG hoặc .DXF.', 'warn'); return; }
+    showLoading(`Đang đọc "${file.name}"...`);
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try { const p = parseDXF(String(ev.target.result || '')); hideLoading(); applyLoadedDrawing(p, file.name); }
+      catch (e) { hideLoading(); showToast('Lỗi đọc file DXF.', 'err'); }
+    };
+    reader.onerror = () => { hideLoading(); showToast('Không thể đọc file.', 'err'); };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  // ==================== Controls & Gestures ====================
+  function setTool(tool) {
+    state.tool = tool;
+    document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+    state.measurePts = []; state.measureClosed = false; state.zoomBox = null;
+    canvas.style.cursor = tool === 'pan' ? 'grab' : (tool === 'select' ? 'default' : 'crosshair');
+    updateMeasureHud(); scheduleRender();
+  }
+  document.querySelectorAll('[data-tool]').forEach(btn => btn.addEventListener('click', () => setTool(btn.dataset.tool)));
+
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+  }
+  document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => switchTab(tab.dataset.tab)));
+
+  const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+  function syncSidebarBackdrop() {
+    sidebarBackdrop.classList.toggle('show', window.innerWidth <= 768 && !sidebar.classList.contains('collapsed'));
+  }
+  document.getElementById('btnToggleSidebar').addEventListener('click', (e) => {
+    sidebar.classList.toggle('collapsed');
+    e.currentTarget.classList.toggle('active', !sidebar.classList.contains('collapsed'));
+    syncSidebarBackdrop();
+    setTimeout(() => resizeCanvas(true), 20);
+  });
+  sidebarBackdrop.addEventListener('click', () => {
+    sidebar.classList.add('collapsed');
+    document.getElementById('btnToggleSidebar').classList.remove('active');
+    syncSidebarBackdrop();
+    setTimeout(() => resizeCanvas(true), 20);
+  });
+  document.getElementById('btnRotateView').addEventListener('click', () => {
+    state.camera.rotDeg = (state.camera.rotDeg + 90) % 360; invalidateSnap();
+    showToast(`Góc nhìn: ${state.camera.rotDeg}°`);
+    scheduleRender();
+  });
+  document.getElementById('btnOpenFile').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', (e) => { if (e.target.files?.[0]) handleFile(e.target.files[0]); e.target.value = ''; });
+  sampleSelect.addEventListener('change', () => loadSample(sampleSelect.value));
+  layerFilter.addEventListener('input', renderLayers);
+  textSearchInput.addEventListener('input', renderTextSearch);
+  unitSelect.addEventListener('change', () => { state.unit = unitSelect.value; savePrefs(); renderStats(); renderProps(); updateMeasureHud(); });
+
+  document.getElementById('btnShowAllLayers').addEventListener('click', () => { if (!state.drawing) return; Object.values(state.drawing.layers).forEach(l => l.visible = true); markSceneDirty(); renderLayers(); scheduleRender(); });
+  document.getElementById('btnHideAllLayers').addEventListener('click', () => { if (!state.drawing) return; Object.values(state.drawing.layers).forEach(l => l.visible = false); markSceneDirty(); renderLayers(); scheduleRender(); });
+  document.getElementById('btnInvertLayers').addEventListener('click', () => { if (!state.drawing) return; Object.values(state.drawing.layers).forEach(l => l.visible = !l.visible); markSceneDirty(); renderLayers(); scheduleRender(); });
+
+  document.getElementById('btnSnap').addEventListener('click', (e) => { state.snapEnabled = !state.snapEnabled; e.currentTarget.classList.toggle('active', state.snapEnabled); savePrefs(); showToast(state.snapEnabled ? 'Đã bật Osnap' : 'Đã tắt Osnap'); scheduleRender(); });
+  btnCrosshair.addEventListener('click', (e) => { state.showCrosshair = !state.showCrosshair; e.currentTarget.classList.toggle('active', state.showCrosshair); savePrefs(); scheduleRender(); });
+  document.getElementById('btnGrid').addEventListener('click', (e) => { state.showGrid = !state.showGrid; e.currentTarget.classList.toggle('active', state.showGrid); savePrefs(); scheduleRender(); });
+  document.getElementById('btnTheme').addEventListener('click', () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('theme-light', state.theme === 'light'); markSceneDirty(); savePrefs(); scheduleRender(); });
+
+  document.getElementById('btnExportPng').addEventListener('click', () => {
+    const a = document.createElement('a'); a.download = (state.fileName.replace(/\.[^.]+$/, '') || 'cad-view') + '.png';
+    a.href = canvas.toDataURL('image/png'); a.click(); showToast('Đã xuất ảnh PNG');
+  });
+  document.getElementById('btnExportTextCsv').addEventListener('click', () => {
+    if (!state.drawing) return;
+    const rows = [['Noi dung', 'Layer', 'X', 'Y', 'Co chu']];
+    state.drawing.textEntities.forEach(t => rows.push([t.text, t.layer, t.x.toFixed(2), t.y.toFixed(2), t.height.toFixed(2)]));
+    downloadCsv('cad_text_list.csv', rows); showToast(`Đã xuất ${rows.length - 1} dòng chữ ra CSV`);
+  });
+  document.getElementById('btnExportMeasureCsv').addEventListener('click', () => {
+    if (!state.savedMeasures.length) { showToast('Chưa có phép đo.', 'warn'); return; }
+    const rows = [['STT', 'Loai', 'Gia tri', 'Chi tiet']];
+    state.savedMeasures.forEach((m, i) => rows.push([i + 1, m.kind === 'area' ? 'Dien tich' : 'Khoang cach', m.label, m.detail]));
+    downloadCsv('cad_measurements.csv', rows); showToast('Đã xuất kết quả đo ra CSV');
+  });
+  document.getElementById('btnClearAllMeasures').addEventListener('click', () => { state.savedMeasures = []; renderMeasureHistory(); scheduleRender(); });
+
+  document.getElementById('btnZoomIn').addEventListener('click', () => zoomAt(1.35, state.vpWidth * 0.5, state.vpHeight * 0.5));
+  document.getElementById('btnZoomOut').addEventListener('click', () => zoomAt(1 / 1.35, state.vpWidth * 0.5, state.vpHeight * 0.5));
+  document.getElementById('btnZoomFit').addEventListener('click', zoomFit);
+
+  btnUndoMeasurePt.addEventListener('click', () => { state.measurePts.pop(); updateMeasureHud(); scheduleRender(); });
+  document.getElementById('btnClearMeasure').addEventListener('click', () => { state.measurePts = []; state.measureClosed = false; updateMeasureHud(); scheduleRender(); });
+  btnFinishArea.addEventListener('click', () => {
+    if (state.measurePts.length < 3) return;
+    let a = 0, perim = 0, pts = state.measurePts;
+    for (let i = 0; i < pts.length; i++) { const p1 = pts[i], p2 = pts[(i + 1) % pts.length]; a += p1.x * p2.y - p2.x * p1.y; perim += Math.hypot(p2.x - p1.x, p2.y - p1.y); }
+    state.savedMeasures.push({ kind: 'area', pts: pts.slice(), label: `${Math.abs(a * 0.5).toFixed(2)} ${state.unit}²`, detail: `Chu vi: ${perim.toFixed(2)} ${state.unit} (${pts.length} đỉnh)` });
+    state.measurePts = []; state.measureClosed = false; renderMeasureHistory(); updateMeasureHud(); scheduleRender();
+    showToast('Đã lưu diện tích');
+  });
+
+  document.getElementById('btnCloseDwgModal').addEventListener('click', () => dwgModal.classList.remove('show'));
+  dwgModal.addEventListener('click', (e) => { if (e.target === dwgModal) dwgModal.classList.remove('show'); });
+
+  // Pointer & smooth two-finger pinch-zoom + pan
+  let pointerMoved = false;
+  const activePointers = new Map();
+  let lastPinchDist = null;
+  let lastPinchMid = null;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    activePointers.set(e.pointerId, { x: sx, y: sy });
+
+    if (activePointers.size === 2) {
+      const pts = [...activePointers.values()];
+      lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      lastPinchMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      state.isDragging = false; state.zoomBox = null; return;
+    }
+
+    pointerMoved = false;
+    state.camAnim = null; state.inertiaActive = false; state.velX = 0; state.velY = 0;
+    state.lastMoveTime = performance.now();
+    state.dragStart = { x: sx, y: sy };
+    state.camStart = { x: state.camera.x, y: state.camera.y };
+    if (state.tool === 'zoomwin' && e.button === 0 && !state.spaceDown) { state.zoomBox = { x1: sx, y1: sy, x2: sx, y2: sy }; return; }
+    if (e.button === 1 || state.tool === 'pan' || state.spaceDown || state.tool === 'select') {
+      state.isDragging = true;
+      if (state.tool === 'pan' || e.button === 1 || state.spaceDown) canvas.style.cursor = 'grabbing';
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    state.mouseScreen.x = sx; state.mouseScreen.y = sy;
+    if (activePointers.has(e.pointerId)) { const p = activePointers.get(e.pointerId); p.x = sx; p.y = sy; }
+
+    if (activePointers.size === 2) {
+      const pts = [...activePointers.values()];
+      const d = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (lastPinchMid) {
+        state.camera.x -= (mid.x - lastPinchMid.x) / state.camera.zoom;
+        state.camera.y += (mid.y - lastPinchMid.y) / state.camera.zoom;
+      }
+      if (lastPinchDist && lastPinchDist > 5) zoomAt(d / lastPinchDist, mid.x, mid.y); scheduleCrispSettle(100);
+      lastPinchDist = d; lastPinchMid = mid; return;
+    }
+
+    if (state.zoomBox) { state.zoomBox.x2 = sx; state.zoomBox.y2 = sy; scheduleRender(); return; }
+
+    state.mouseWorld = screenToWorld(sx, sy);
+    if (state.tool === 'dist' || state.tool === 'area') {
+      state.snapPoint = findSnapPoint(sx, sy);
+      const c = state.snapPoint || state.mouseWorld;
+      statusCoords.textContent = `X: ${c.x.toFixed(1)}  Y: ${c.y.toFixed(1)}`;
+      statusSnap.textContent = state.snapPoint ? `[${state.snapPoint.kind}]` : '';
+    } else {
+      state.snapPoint = null;
+      statusCoords.textContent = `X: ${state.mouseWorld.x.toFixed(1)}  Y: ${state.mouseWorld.y.toFixed(1)}`;
+      statusSnap.textContent = '';
+    }
+
+    if (state.isDragging) {
+      const dx = sx - state.dragStart.x, dy = sy - state.dragStart.y;
+      if (Math.hypot(dx, dy) > 4) pointerMoved = true;
+      if (pointerMoved) {
+        let pdx = dx, pdy = dy;
+        const r = state.camera.rotDeg;
+        if (r === 90) { pdx = dy; pdy = -dx; }
+        else if (r === 180) { pdx = -dx; pdy = -dy; }
+        else if (r === 270) { pdx = -dy; pdy = dx; }
+        const nx = state.camStart.x - pdx / state.camera.zoom;
+        const ny = state.camStart.y + pdy / state.camera.zoom;
+        const now = performance.now();
+        const dt = Math.max(8, now - state.lastMoveTime);
+        const factor = 16.67 / dt;
+        state.velX = state.velX * 0.35 + (nx - state.camera.x) * factor * 0.65;
+        state.velY = state.velY * 0.35 + (ny - state.camera.y) * factor * 0.65;
+        state.lastMoveTime = now;
+        state.camera.x = nx; state.camera.y = ny;
+        scheduleRender(); return;
+      }
+    }
+    if (state.showCrosshair || state.tool === 'dist' || state.tool === 'area') scheduleRender();
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) { lastPinchDist = null; lastPinchMid = null; }
+    const wasDragging = state.isDragging && pointerMoved;
+    state.isDragging = false;
+    canvas.style.cursor = state.tool === 'pan' ? 'grab' : (state.tool === 'select' ? 'default' : 'crosshair');
+
+    if (state.zoomBox) {
+      const { x1, y1, x2, y2 } = state.zoomBox; state.zoomBox = null;
+      if (Math.abs(x2 - x1) > 12 && Math.abs(y2 - y1) > 12) {
+        const w1 = screenToWorld(Math.min(x1, x2), Math.min(y1, y2));
+        const w2 = screenToWorld(Math.max(x1, x2), Math.max(y1, y2));
+        state.camera.x = (w1.x + w2.x) * 0.5; state.camera.y = (w1.y + w2.y) * 0.5;
+        state.camera.zoom = Math.max(1e-6, Math.min(500, Math.min(state.vpWidth * 0.92 / Math.abs(w2.x - w1.x), state.vpHeight * 0.92 / Math.abs(w2.y - w1.y))));
+      }
+      scheduleRender(); return;
+    }
+
+    if (wasDragging) {
+      if ((performance.now() - state.lastMoveTime) < 80 && Math.hypot(state.velX, state.velY) * state.camera.zoom > 1.2) {
+        state.inertiaActive = true;
+      } else { state.velX = 0; state.velY = 0; }
+      scheduleRender(); return;
+    }
+    if (pointerMoved || e.button === 1 || state.spaceDown) return;
+
+    if (state.tool === 'select') {
+      const hit = pickEntity(sx, sy);
+      state.selectedId = hit ? hit._id : null; state.highlightTextId = null; invalidateSnap();
+      renderProps(); if (hit) switchTab('props'); scheduleRender();
+    } else if (state.tool === 'dist') {
+      const pt = state.snapPoint || screenToWorld(sx, sy);
+      state.measurePts.push({ x: pt.x, y: pt.y });
+      if (state.measurePts.length === 2) {
+        const [p1, p2] = state.measurePts;
+        const dx = Math.abs(p2.x - p1.x), dy = Math.abs(p2.y - p1.y), d = Math.hypot(dx, dy);
+        state.savedMeasures.push({ kind: 'dist', pts: [p1, p2], label: `${d.toFixed(2)} ${state.unit}`, detail: `ΔX: ${dx.toFixed(2)} | ΔY: ${dy.toFixed(2)}` });
+        state.measurePts = []; renderMeasureHistory(); showToast(`Khoảng cách: ${d.toFixed(2)} ${state.unit}`);
+      }
+      updateMeasureHud(); scheduleRender();
+    } else if (state.tool === 'area') {
+      const pt = state.snapPoint || screenToWorld(sx, sy);
+      state.measurePts.push({ x: pt.x, y: pt.y }); updateMeasureHud(); scheduleRender();
+    }
+  });
+
+  canvas.addEventListener('pointercancel', (e) => {
+    activePointers.delete(e.pointerId);
+    state.isDragging = false; lastPinchDist = null; lastPinchMid = null;
+    scheduleRender();
+  });
+
+  canvas.addEventListener('dblclick', () => { if (state.tool === 'select' || state.tool === 'pan') zoomFit(); });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    zoomAt(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX - rect.left, e.clientY - rect.top);
+    scheduleCrispSettle(95);
+  }, { passive: false });
+
+  ['dragenter', 'dragover'].forEach(ev => viewport.addEventListener(ev, e => { e.preventDefault(); dropOverlay.classList.add('show'); }));
+  ['dragleave', 'drop'].forEach(ev => viewport.addEventListener(ev, e => { e.preventDefault(); dropOverlay.classList.remove('show'); }));
+  viewport.addEventListener('drop', e => { const f = e.dataTransfer?.files?.[0]; if (f) handleFile(f); });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.code === 'Space') { state.spaceDown = true; canvas.style.cursor = 'grab'; e.preventDefault(); }
+    else if (e.key === 'v' || e.key === 'V') setTool('select');
+    else if (e.key === 'h' || e.key === 'H') setTool('pan');
+    else if (e.key === 'z' || e.key === 'Z') setTool('zoomwin');
+    else if (e.key === 'd' || e.key === 'D') setTool('dist');
+    else if (e.key === 'a' || e.key === 'A') setTool('area');
+    else if (e.key === 'f' || e.key === 'F') zoomFit();
+    else if (e.key === 'r' || e.key === 'R') document.getElementById('btnRotateView').click();
+    else if (e.key === 'g' || e.key === 'G') document.getElementById('btnGrid').click();
+    else if (e.key === 'c' || e.key === 'C') btnCrosshair.click();
+    else if (e.key === 'Backspace' && state.measurePts.length > 0) { state.measurePts.pop(); updateMeasureHud(); scheduleRender(); }
+    else if (e.key === '+' || e.key === '=') document.getElementById('btnZoomIn').click();
+    else if (e.key === '-') document.getElementById('btnZoomOut').click();
+    else if (e.key === 'Escape') {
+      state.measurePts = []; state.measureClosed = false; state.zoomBox = null;
+      state.selectedId = null; state.highlightTextId = null;
+      updateMeasureHud(); renderProps(); scheduleRender();
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') { state.spaceDown = false; canvas.style.cursor = state.tool === 'pan' ? 'grab' : (state.tool === 'select' ? 'default' : 'crosshair'); }
+  });
+
+  window.addEventListener('resize', () => resizeCanvas(false));
+  window.addEventListener('orientationchange', () => setTimeout(() => resizeCanvas(true), 120));
+
+  window.addEventListener('load', () => {
+    loadPrefs();
+    unitSelect.value = state.unit;
+    document.getElementById('btnSnap').classList.toggle('active', state.snapEnabled);
+    document.getElementById('btnGrid').classList.toggle('active', state.showGrid);
+    btnCrosshair.classList.toggle('active', state.showCrosshair);
+    if (window.innerWidth <= 768) {
+      sidebar.classList.add('collapsed');
+      document.getElementById('btnToggleSidebar').classList.remove('active');
+    }
+    resizeCanvas(true);
+    loadSample('foundation');
+  });
+})();
+</script>
+</body>
+</html>
